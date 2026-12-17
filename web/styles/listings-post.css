@@ -1,1 +1,187 @@
-/* Task L3 fills this file. */
+/* Isotara Listings: the posting page, the listing form, managing listings and the Isotara publish page.
+   Built from the root tokens and the radii, shadows and type sizes the ported files already use. */
+
+/* ---------- /post ---------- */
+
+.ls-feature-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ls-feature-list li {
+  padding: 18px 20px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.ls-feature-list svg {
+  color: var(--green);
+}
+.ls-feature-list p {
+  margin: 0;
+}
+.ls-city-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 560px) {
+  .ls-feature-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- The listing form ---------- */
+
+.ls-listing-form {
+  gap: 22px;
+}
+.ls-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.ls-fieldset > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 2px;
+  font: 520 20px/1.2 var(--display);
+  letter-spacing: -0.4px;
+}
+.ls-fieldset > legend + * {
+  clear: both;
+}
+.ls-listing-form :is(.fields, .field) {
+  align-items: start;
+  align-content: start;
+}
+.ls-hint {
+  font-size: 13px;
+  margin: 0;
+}
+.ls-fixed-address {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ls-listing-form .ls-switch {
+  justify-self: start;
+}
+.ls-listing-form .ls-switch label {
+  min-height: 44px;
+}
+.ls-listing-form .field :is(input, textarea)[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.ls-listing-form .actions {
+  gap: 14px;
+}
+@media (max-width: 560px) {
+  .ls-listing-form .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ls-listing-form .btn {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Listing and rental rows ---------- */
+
+.ls-listing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.ls-listing-row {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  min-width: 0;
+}
+.ls-listing-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ls-listing-main p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ls-listing-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.ls-listing-title h2 {
+  font: 520 20px/1.25 var(--display);
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+}
+.ls-listing-price {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.ls-listing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ls-listing-actions form {
+  display: contents;
+}
+@media (max-width: 660px) {
+  .ls-listing-actions .btn,
+  .ls-status-body .btn {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Notices ---------- */
+
+.ls-status-error {
+  border-color: var(--red);
+}
+.ls-status-error svg {
+  color: var(--red);
+}
+.ls-status-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ls-status-body p {
+  margin: 0;
+}
+.ls-status-body a {
+  color: var(--green);
+  font-weight: 600;
+}
+
+/* ---------- /post: the hero is full width, the text below it is a readable column ---------- */
+
+.ls-post-body {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+}
+
+/* The shared share control sits at its natural width inside rows and notices. */
+.ls-listing-row .ls-share,
+.ls-status-body .ls-share {
+  justify-items: start;
+}
