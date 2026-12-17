@@ -224,11 +224,11 @@ five planned providers in `facts/index.ts`; `createSupabaseManagedRentalSource()
 
 | # | Scope item | Implementation |
 |---|---|---|
-| 1 | Public property pages from public parcel data | `listings.properties` + `property_sales`; `ParcelSourceAdapter`; sample adapter + `data/sample/95610-parcels.json` (about 24 fictional homes); `npm run import -- --adapter sample --zip 95610`; page at `/{state}/{city}/{address-slug}` |
-| 2 | Free listing posting (rent, FSBO) | `/account/listings/new` form: address, rent or sale, price, beds, baths, sq ft, description, photos, contact. Posts go live at once, expire after 60 days, renewable. Up to 10 active listings per account |
-| 3 | Isotara auto-publish | `/account/isotara` lists the owner's managed rentals from `ManagedRentalSource`; one "Publish" button per rental creates or re-activates a listing (idempotent on `source = 'isotara'` + `source_ref`) |
-| 4 | "Are you the owner?" claim flow | CTA on every property page → `/claim/{propertyId}` → sign up or sign in → claim row → `/account/homes/{propertyId}` editor (description, corrected beds/baths/sq ft, features, photos) with verification status |
-| 5 | Search and browse | `/search` with GET form filters: kind, city or ZIP, min and max price, beds, baths, address text. City page lists listings and all homes, paginated |
+| 1 | Public property pages from public parcel data | `listings.properties` + `property_sales`; `ParcelSourceAdapter`; sample adapter + `data/sample/95610-parcels.json` (24 fictional homes, 56 past sales); `npm run import -- --adapter sample --zip 95610`; page at `/{state}/{city}/{address-slug}`. A real county adapter is not written: the data source is Ben's to choose |
+| 2 | Free listing posting (rent, FSBO) | `/post` explains it; `/account/listings/new` form: address, rent or sale, price, beds, baths, sq ft, description, contact; photos on the next screen. Posts go live at once, expire after 60 days, renewable. Up to 10 active listings per account. Manage at `/account/listings` (renew, pause, resume, close, reopen, edit) |
+| 3 | Isotara auto-publish | `/account/isotara` lists the owner's managed rentals from `ManagedRentalSource`; one "Publish" button per rental creates or re-activates a listing (idempotent on `source = 'isotara'` + `source_ref`). The rentals come from the contract table `listings.managed_rentals` (decision D3); nothing feeds that table from the Isotara workspace yet |
+| 4 | "Are you the owner?" claim flow | CTA on every property page → `/claim/{propertyId}` → sign up or sign in → claim row → `/account/homes/{propertyId}` editor (description, corrected beds/baths/sq ft, features, photos) with verification status. Details become public only when the claim is verified; nothing in Phase 1 verifies a claim outside local development |
+| 5 | Search and browse | `/search` with GET form filters: kind, city or ZIP, min and max price, beds, baths, address text. City page lists listings and a paginated directory of public-record homes. No map view (decision D6) |
 | 6 | Long-tail landing pages | 72 pages per city: 2 kinds × (any beds + 5 bed buckets) × (any price + 5 price bands). Example: `/ca/citrus-heights/rentals/2-bedroom/under-2000` |
 | 7 | Computed public-data facts | Five slots on the property page, each a `FactProvider`, each rendering a "planned" state with one line on what it will show |
 | 8 | Share links | `/l/{shortId}` with Open Graph and Twitter card tags per listing; "Share" control with copy-link and native share |
@@ -314,28 +314,29 @@ stack. It never touches the live project.
 8. `npx modern-web-guidance legacy-scan` on `web/`; no finding in a file this work touched.
 9. The legacy root `npm run verify` still passes, proving nothing outside `web/` and `docs/` changed.
 
-## 9. Work plan
+## 9. Work as executed
 
-Workers are Sonnet unless noted. Each task has its own worktree and branch off
-`feat/isotara-listings`; at most three run at once. I merge one branch at a time, locally, and
-re-run the gate after each merge.
+Workers were Sonnet (build) and Haiku (exploration); no Opus. Each task had its own git worktree
+and branch off `feat/isotara-listings` and its own local Supabase stack; at most three ran at
+once. The coordinator read every diff, re-ran each worker's checks on a fresh database, merged
+one branch at a time with a merge commit, and re-ran the gate after each merge.
 
-| Task | Owner | Owns (one writer per file) | Done when |
-|---|---|---|---|
-| S0 Scaffold | Coordinator | `web/package.json`, `next.config.ts`, `tsconfig.json`, `.gitignore`, `env.example`, `lib/listings/types.ts`, `lib/listings/config.ts` | `next build` passes on an empty app |
-| F1 Design-system port and site shell | Sonnet | `web/app/layout.tsx`, `app/not-found.tsx`, `app/(site)/layout.tsx`, `web/styles/**`, `web/public/**` (except `og-default.png`), `components/ui/**`, `components/site/**` | Build passes; a style-guide page renders every ported pattern; port matches `PORT_MAP.md` |
-| F2 Schema and data layer | Sonnet | `web/supabase/**`, `lib/supabase/**`, `lib/listings/{slug,urls,landing,format,validation,queries,revalidate}.ts`, `lib/listings/{verification,sources,import}/**`, `data/sample/**`, `scripts/import.ts`, `tests/unit/{slug,landing,format,validation,import}.test.ts`, `tests/rls/**` | `supabase db reset` applies cleanly; RLS suite and unit tests pass; sample import loads |
-| F3 Verify harness | Sonnet | `tests/e2e/harness.mjs`, `tests/e2e/run.mjs`, `tests/e2e/checks/**`, `scripts/verify/**` | Harness starts stack + app and runs checks; each checker proven with a deliberate fault |
-| L1 Property page | Sonnet | `app/(site)/[state]/[city]/[address]/**`, `app/(site)/l/**`, `components/listings/property/**`, `lib/listings/jsonld.ts`, `lib/listings/facts/**`, `lib/listings/actions/contact.ts`, `styles/listings-property.css`, `public/og-default.png`, `scripts/make-og-default.mjs`, its unit and e2e files | Property and share pages pass checks 4, 6, 7 |
-| L2 Browse and SEO | Sonnet | `app/(site)/page.tsx`, `app/(site)/[state]/[city]/page.tsx`, `…/rentals/**`, `…/homes-for-sale/**`, `app/(site)/search/**`, `app/robots.ts`, `app/sitemap.xml/**`, `app/sitemaps/**`, `components/listings/browse/**`, `styles/listings-browse.css`, its unit and e2e files | Home, city, landing, search, sitemaps and robots pass checks 4, 5, 6, 7 |
-| L3a Auth and claim | Sonnet | `web/proxy.ts`, `app/(auth)/**`, `app/auth/**`, `app/claim/**`, `app/(account)/layout.tsx`, `app/(account)/account/page.tsx`, `app/(account)/account/homes/**`, `components/listings/claim/**`, `lib/listings/actions/{auth,claims}.ts`, `styles/listings-account.css`, its e2e file | Claim scenario passes end to end |
-| L3b Post and publish (after L3a) | Sonnet | `app/(site)/post/**`, `app/(account)/account/listings/**`, `app/(account)/account/isotara/**`, `components/listings/post/**`, `lib/listings/actions/{listings,photos,publish}.ts`, `styles/listings-post.css`, its e2e file | Post and auto-publish scenarios pass |
-| V1 Independent verify | Sonnet, not an author | Read-only; writes a report | Full gate output and a diff-vs-plan review |
+| Task | Who | What it delivered |
+|---|---|---|
+| Explore ×4 | Haiku | Read-only reports on the legacy server, design system, client and current web guidance |
+| S0 Scaffold | Coordinator | `web/` package, config, types, `urls.ts`, `format.ts`, `jsonld.ts`, Supabase env and service clients, `scripts/stack.mjs` |
+| F1 Design-system port and site shell | Sonnet | Ported CSS and components, root and site layouts, style-guide page |
+| F2a Database | Sonnet | The four migrations, Supabase clients, `queries.ts`, `seed-dev.ts`, the RLS test suite |
+| F2b Domain | Sonnet | Slugs, landing combinations, validation, import pipeline and sample data, revalidation, the extension-point interfaces |
+| L3a Accounts and claim | Sonnet | Sign-up, sign-in, the claim flow, the owner editor, the shared photo uploader |
+| L1 Property and share pages | Sonnet | Property page, share page, fact slots, contact reveal, default share image |
+| L2 Browse and SEO | Sonnet | Home, city, landing pages, search, sitemaps, robots |
+| L3b Posting and publishing | Sonnet | `/post`, listing form and management, Isotara one-action publish |
+| F3 Verify harness | Sonnet | `npm run verify`, the end-to-end checks, `web/README.md` |
+| V1 Independent verification | Sonnet, not an author | Read-only review against the brief, with adversarial probes |
+| Integration | Coordinator | Database hardening after review, shared footer city links, spacing fixes, the rules for user-added addresses, these documents |
 
-Merge order: S0 → F2, F1, F3 → L3a, L1, L2 → L3b → V1 → my own re-run → commit.
-
-**Budget.** Cap 20 worker spawns. Used in Explore: 4 (all Haiku). Planned: 8 (Sonnet). Reserve
-for re-briefs: 8. I stop and report at the cap or before any Opus escalation.
+Merge order: S0 → F1, F2b, F2a → L3a, L1, L2 → L3b → F3 → V1 review → final gate → commit.
 
 ## 10. Not in Phase 1
 
@@ -345,11 +346,54 @@ any change to the legacy app.
 
 ## 11. Needed from Ben
 
-| When | What |
+Nothing below is done, and none of it can be done from the build container.
+
+| What | Why |
 |---|---|
-| Now | Approve this plan, including D1–D5 and the new dependencies |
-| Before go-live | Restore the `isotara` project so I can read its schema metadata and check for conflicts |
-| Before go-live | Authorize each of the four migration files, one at a time |
-| Before go-live | Add `listings` to the project's exposed schemas (API settings) |
-| Before go-live | Production domain, Supabase keys and the Search Console verification token |
-| When known | Where managed rentals live in Supabase (D3) and which parcel data source to use |
+| Restore the paused `isotara` Supabase project | Its schema could not be read while paused, so a name conflict with an existing `listings` schema or `listing-photos` bucket has not been ruled out |
+| Authorize each of the four migration files, one at a time, in order | No DDL runs against the live project without per-operation authorization |
+| Add `listings` to the project's exposed schemas (API settings) | The Data API serves only exposed schemas. Locally this is in `web/supabase/config.jsonc` |
+| Auth settings: choose whether email confirmation is on; add `{site}/auth/confirm` to the redirect allow-list | Sign-up works either way; with confirmation on, the email link lands on `/auth/confirm` |
+| Production values: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_SITE_VERIFICATION` | Canonicals, sitemaps and share tags are built from the site URL; the Search Console tag appears once its token is set |
+| The parcel data source for 95610, and its licence terms | A real `ParcelSourceAdapter` can then replace the sample one. Until then only fictional sample homes exist, and they are `noindex` |
+| Where Isotara's managed rentals live (decision D3) | `listings.managed_rentals` becomes a view over the real tables, or a sync fills it |
+| Decide: should photos of a not-yet-verified claim be private files too? | Today their rows are private but the files are in the public bucket under an unguessable path |
+| Decide: should the 10-active-listings cap apply to rentals published from Isotara? | Today it does, so an owner with more than 10 managed rentals can publish only 10 |
+| Add `docs/ASM_SPEC.html` | These four documents then convert to ASM |
+
+## 12. Changes from the approved plan
+
+Each item is a place where the build differs from the plan Ben approved. None changes scope,
+decisions D1–D14 or the dependency list.
+
+1. **Rules moved into the database.** The plan had RLS and grants; the build adds triggers,
+   column-level grants and helper functions so that every rule holds for direct Data API calls
+   too (expiry clamp, listing cap, photo cap, slug normalisation, claim visibility, the
+   Isotara-listing rule). `DATA_MODEL.md` has the list.
+2. **Rules for addresses a user adds while posting** (not in the plan): such a home is `noindex`,
+   out of the sitemaps and out of the city directory unless it carries a public listing, and one
+   account can add at most 20 new addresses in 24 hours.
+3. **An Isotara listing must be a rental at the managed rental's own address.** The plan checked
+   only that the caller owns the rental.
+4. **The city page renders per request**, not statically, because its directory is paged with
+   `?page=`.
+5. **Property pages are prebuilt only for homes with a public listing**; the rest render on
+   first request and are then cached. With a full county import this keeps builds short.
+6. **JSON-LD home types** map from the property type (`SingleFamilyResidence`, `Apartment`,
+   `House`, `Accommodation`, `Place`). The plan said "`SingleFamilyResidence` or `Residence`", but
+   schema.org's `Residence` has no bedroom or bathroom properties.
+7. **robots.txt also disallows `/styleguide`**, and `/l/` is deliberately not disallowed so share
+   cards can be fetched.
+8. **File moves.** `PhotoUploader` and the photo actions are shared (`components/listings/shared/`,
+   built with the claim flow, not with posting). `jsonld.ts`, `urls.ts`, `format.ts` were written
+   in the scaffold. New files the plan did not name: `lib/listings/account/**`, `sitemap.ts`,
+   `rate-limit.ts`, `lib/supabase/{env,service-core,proxy}.ts`, `scripts/stack.mjs`,
+   `scripts/seed-dev.ts`, `components/site/footer-cities.ts`, `web/AGENTS.md` (written by
+   `next dev`). There is no `supabase/seed.sql`; local seeding is `scripts/seed-dev.ts`.
+9. **The work split.** F2 became F2a (database) and F2b (domain) so they could run in parallel;
+   the verify harness was built after the features instead of beside them.
+10. **Posting UI additions**: a "Reopen" button for a closed listing; "Resume" on an expired
+    listing gives it a fresh 60 days; the new-listing form prefills the contact from the account;
+    renew, pause and close are plain forms that report back with a fixed notice code.
+11. **Search `beds`** uses the landing-page buckets (`0`–`4`, where `4` means four or more), so a
+    search and its landing page always agree.

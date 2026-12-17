@@ -36,13 +36,13 @@ Unknown `{state}`/`{city}` (not an active market) and unknown address slugs are 
 Property pages that are public but `noindex,follow`: sample homes (unless
 `LISTINGS_INDEX_SAMPLE=1`), and a home a user added while posting once it has no public listing.
 
-## 2. Public, not indexable
+## 2. Public, not indexable (except `/post`, which is indexable)
 
 | URL | File | Render | Shows | Task |
 |---|---|---|---|---|
 | `/l/{shortId}` | `(site)/l/[shortId]/page.tsx` | Static | The share link for one listing. Same view as the property page with that listing in front. Listing-specific Open Graph and Twitter tags; `noindex,follow`; canonical → the property page | L1 |
 | `/search` | `(site)/search/page.tsx` | Request | GET form, works without JavaScript. Parameters: `kind` (`rent`, `sale`), `city` (a city name, slug or ZIP), `zip`, `min`, `max` (whole dollars), `beds` (`0`–`4`; the same buckets as the landing pages, `4` = four or more), `baths` (`1`, `1.5`, `2`, `3` = at least), `q` (address text), `page`. Results are listings; an address query also lists matching homes, which is how "Are you the owner?" on the home page finds a home (`?find=address#address`). `noindex,follow`; canonical → the matching landing page when the filters equal one | L2 |
-| `/post` | `(site)/post/page.tsx` | Static | "List your home free": what it includes, rent vs. sale, button to start | L3b |
+| `/post` | `(site)/post/page.tsx` | Static | "List your home free": what a listing includes, how it works, the cities that are live, and the entry to one-step publishing for Isotara owners. Indexable, in `static.xml` | L3b |
 | `/sign-in`, `/sign-up` | `(auth)/sign-in/page.tsx`, `(auth)/sign-up/page.tsx` | Request | The ported access panel, backed by Supabase Auth. Keeps a `next` return path | L3a |
 | `/auth/confirm` | `auth/confirm/route.ts` | Request | Email-confirmation callback | L3a |
 | `/claim/{propertyId}` | `claim/[propertyId]/page.tsx` | Request | Explains the claim and what verification will be. Signed out: sign-up or sign-in, then returns here. Signed in: confirm button creates the claim and opens the editor | L3a |
@@ -56,12 +56,15 @@ through it.
 
 | URL | File | Shows | Task |
 |---|---|---|---|
-| `/account` | `(account)/account/page.tsx` | My listings, my claimed homes, entry to "Publish from Isotara", sign out | L3a |
+| `/account` | `(account)/account/page.tsx` | The claimed homes with their verification status, the number of listings with links to manage them and to "Publish from Isotara", sign out | L3a |
 | `/account/homes/{propertyId}` | `(account)/account/homes/[propertyId]/page.tsx` | Owner editor: description, corrected beds/baths/sq ft, features, photos; verification status ("Pending. Verification by mailed postcard is planned.") | L3a |
-| `/account/listings` | `(account)/account/listings/page.tsx` | My listings with status, expiry, renew, pause, close, share link | L3b |
-| `/account/listings/new` | `(account)/account/listings/new/page.tsx` | Post a rental or a home for sale: address, price, beds, baths, sq ft, description, photos, contact | L3b |
-| `/account/listings/{id}/edit` | `(account)/account/listings/[id]/edit/page.tsx` | Edit an own listing | L3b |
-| `/account/isotara` | `(account)/account/isotara/page.tsx` | Rentals managed in Isotara, each with one "Publish" button (or "Published — view", "Unpublish") | L3b |
+| `/account/listings` | `(account)/account/listings/page.tsx` | My listings, any status (Active, Paused, Closed, Expired), each with its expiry date and Renew, Pause / Resume, Close / Reopen, Edit, View, and the share link | L3b |
+| `/account/listings/new` | `(account)/account/listings/new/page.tsx` | Post a rental or a home for sale: address and ZIP, rent or sale, price, available date, beds, baths, sq ft, unit label, title, description, contact (name plus email or phone; prefilled from the account). Photos are added on the next screen. Works without JavaScript | L3b |
+| `/account/listings/{listingId}/edit` | `(account)/account/listings/[listingId]/edit/page.tsx` | "Your listing is live" notice with the public and share links after posting; the photo uploader; the edit form. Somebody else's listing is a 404 | L3b |
+| `/account/isotara` | `(account)/account/isotara/page.tsx` | Rentals managed in Isotara, each with one "Publish" button, or "Published · View" and "Unpublish" | L3b |
+
+Signed out, every account URL redirects to `/sign-in?next=…` and returns after sign-in. `next`
+accepts only a path on this site.
 
 ## 4. SEO infrastructure
 
@@ -89,8 +92,11 @@ Google Search Console: the root layout emits the verification meta tag when
 | `signUp`, `signIn`, `signOut` | `lib/listings/actions/auth.ts` | Supabase Auth | L3a |
 | `createClaim`, `saveOwnerDetails` | `lib/listings/actions/claims.ts` | Creates a pending claim and calls the `OwnershipVerifier`; saves owner details | L3a |
 | `revealContact` | `lib/listings/actions/contact.ts` | Returns a public listing's contact; 10 requests per 10 minutes per client address | L1 |
-| `createListing`, `updateListing`, `setListingStatus`, `renewListing` | `lib/listings/actions/listings.ts` | Posting and upkeep; finds or creates the property row | L3b |
+| `createListing`, `updateListing`, `setListingStatus`, `renewListing` | `lib/listings/actions/listings.ts` | Posting and upkeep. `createListing` finds the home by its address slug or creates it, inserts the listing and its contact row. Resuming an expired listing gives it a fresh 60 days. The small buttons (renew, pause, close) are plain POST forms that redirect back with a fixed `?notice=` or `?error=` code | L3b |
 | `recordPhotos`, `removePhoto`, `updatePhotoAlt` | `lib/listings/actions/photos.ts` | Photo rows for objects the browser uploaded, for a listing or a claim | L3a |
-| `publishManagedRental`, `unpublishManagedRental` | `lib/listings/actions/publish.ts` | The one-action Isotara auto-publish | L3b |
+| `publishManagedRental`, `unpublishManagedRental` | `lib/listings/actions/publish.ts` | The one-action Isotara auto-publish. Publish finds or creates the home at the rental's address and creates one rental listing for that `source_ref` (title, description and facts come only from the rental record; the contact is the account's name and email). Publishing again re-activates the same row and refreshes its facts; unpublish closes it | L3b |
 
-Every write action revalidates the affected property, city, landing and home paths.
+Every action runs as the signed-in user through the user's own Supabase client, so the database
+rules in `DATA_MODEL.md` decide what is allowed; the actions validate input for good messages and
+turn database refusals into plain sentences. Every write action revalidates the affected
+property, share, city, landing and home paths.

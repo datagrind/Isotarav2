@@ -79,9 +79,17 @@ Load order in the root layout matches the legacy import order: `style`, `shell`,
 
 ## 4. New components (no legacy equivalent)
 
-`SiteHeader`, `SiteFooter`, `AccountLink`, `Breadcrumbs`, `JsonLd`, `SaleHistory`, `FactSlot`,
-`ClaimCta`, `ShareButton`, `ContactReveal`, `Pagination`, `LandingLinks`, `ListingForm`,
-`OwnerDetailsForm`, `ManagedRentalRow`. Each is assembled from the ported classes above.
+Site shell (`components/site/`): `SiteHeader`, `SiteFooter`, `AccountLink`, `Breadcrumbs`,
+`JsonLd`. Property page (`components/listings/property/`): `PropertyView`, `ListingPanel`,
+`SaleHistory`, `OwnerDetails`, `FactSlots`, `ClaimCta`, `ShareButton`, `ContactReveal`. Browse
+(`components/listings/browse/`): `LandingPage`, `ListingGrid`, `LandingLinks`, `Pagination`.
+Claim (`components/listings/claim/`): `ClaimForm`, `OwnerDetailsForm`, `VerificationStatus`
+(with `StatusPill`). Posting (`components/listings/post/`): `ListingForm`, `ListingRow`,
+`PublishRow`, `Notice`. Shared (`components/listings/shared/`): `AccountShell`.
+
+Each is assembled from the ported classes above (`.card`, `.btn`, `.pill`, `label.field`,
+`.fields`, `.stack`, `.error`, `.empty`, `.page-heading`, tables) plus `ls-` layout classes. The
+style-guide page `/styleguide` shows every ported pattern side by side for review.
 
 ## 5. Tests carried over as patterns
 
