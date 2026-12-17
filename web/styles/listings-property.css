@@ -245,3 +245,14 @@
     min-height: 44px;
   }
 }
+
+/* ---------- Spacing fixes from integration ---------- */
+
+/* .ls-gallery resets its margin, which also removed the page's gap above it. */
+.ls-page > * + .ls-gallery {
+  margin-top: 16px;
+}
+/* Cards in one row share a height; keep each card's content at the top. */
+.ls-slots .ls-block {
+  align-content: start;
+}

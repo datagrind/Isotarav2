@@ -1,11 +1,12 @@
 // The site shell for the pages that are not public content: sign-in, sign-up, the claim flow and
-// the account. Same header, skip link and footer as the public site. No city links in the footer:
-// these pages are per-visitor and read nothing else.
+// the account. Same header, skip link and footer (with its city links) as the public site.
 import type { ReactNode } from 'react'
+import { footerCities } from '@/components/site/footer-cities'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
 
-export function AccountShell({ children }: { children: ReactNode }) {
+export async function AccountShell({ children }: { children: ReactNode }) {
+  const cityLinks = await footerCities()
   return (
     <>
       <a className="ls-skip" href="#main">
@@ -13,7 +14,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
       </a>
       <SiteHeader />
       <main id="main">{children}</main>
-      <SiteFooter />
+      <SiteFooter cityLinks={cityLinks} />
     </>
   )
 }
