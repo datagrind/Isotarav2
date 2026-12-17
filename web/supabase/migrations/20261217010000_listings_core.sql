@@ -122,9 +122,23 @@ set search_path = ''
 as $$
 declare
   market listings.markets;
+  recent_count integer;
 begin
   if new.source is distinct from 'user' then
     return new;
+  end if;
+
+  -- A posting may add its own address, but one account cannot flood the site with addresses.
+  if current_user in ('anon', 'authenticated') then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('homes_cap:' || auth.uid()::text, 0));
+    select pg_catalog.count(*) into recent_count
+      from listings.properties p
+      where p.created_by = auth.uid()
+        and p.created_at > pg_catalog.now() - interval '1 day';
+    if recent_count >= 20 then
+      raise exception 'You can add at most 20 new addresses a day'
+        using errcode = '23514';
+    end if;
   end if;
 
   select * into market from listings.markets m where m.zip = new.zip;

@@ -6,7 +6,7 @@
 // A query that fails throws an Error whose message starts with the function name. "Not found" is
 // null or an empty array, never a throw.
 
-import { LIMITS, PAGE_SIZE } from './config.ts'
+import { LIMITS, PAGE_SIZE, USER_PROPERTY_SOURCE } from './config.ts'
 import type {
   ListingKind,
   ListingPhoto,
@@ -304,6 +304,7 @@ export async function listingFacets(
 // Properties by city and by address
 // ---------------------------------------------------------------------------
 
+/** The city directory: homes from public records. Homes a user added while posting appear through their listings. */
 export async function listProperties(
   city: CityRef,
   page?: PageRequest,
@@ -315,6 +316,7 @@ export async function listProperties(
     .select('*', { count: 'exact' })
     .eq('state', city.state.toUpperCase())
     .eq('city_slug', city.citySlug)
+    .neq('source', USER_PROPERTY_SOURCE)
     .order('address_slug', { ascending: true })
     .range(from, to)
   if (error) {
@@ -332,6 +334,7 @@ export async function countProperties(city: CityRef, client?: ListingsClient): P
     .select('id', { count: 'exact', head: true })
     .eq('state', city.state.toUpperCase())
     .eq('city_slug', city.citySlug)
+    .neq('source', USER_PROPERTY_SOURCE)
   if (error) fail('countProperties', error)
   return count ?? 0
 }

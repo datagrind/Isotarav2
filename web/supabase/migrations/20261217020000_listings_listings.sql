@@ -384,7 +384,8 @@ left join lateral (
 ) ph on true
 where l.status = 'active' and l.expires_at > now();
 
--- One row per home, for sitemaps.
+-- One row per home, for sitemaps. A home a user added while posting is listed only while it
+-- carries a public listing: on its own it has no public-record facts, only a typed address.
 create view listings.sitemap_properties
 with (security_invoker = true)
 as
@@ -403,7 +404,12 @@ select
     (select max(l.updated_at) from listings.listings l
       where l.property_id = p.id and l.status = 'active' and l.expires_at > now())
   ) as lastmod
-from listings.properties p;
+from listings.properties p
+where p.source <> 'user'
+   or exists (
+     select 1 from listings.listings l
+     where l.property_id = p.id and l.status = 'active' and l.expires_at > now()
+   );
 
 grant select on listings.public_listings to anon, authenticated, service_role;
 grant select on listings.sitemap_properties to anon, authenticated, service_role;

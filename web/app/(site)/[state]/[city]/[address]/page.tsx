@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { PropertyView } from '@/components/listings/property/PropertyView'
-import { describeProperty, sampleRobots, shareImage } from '@/components/listings/property/metadata'
+import { describeProperty, propertyRobots, shareImage } from '@/components/listings/property/metadata'
 import { formatCityLine, formatPrice, formatStreet, kindLabel } from '@/lib/listings/format'
 import { getPropertyPageData, sitemapEntries } from '@/lib/listings/queries'
 import { propertyPath } from '@/lib/listings/urls'
@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     title,
     description,
     alternates: { canonical: path },
-    robots: sampleRobots(property),
+    robots: propertyRobots(property, Boolean(listing)),
     openGraph: {
       title,
       description,

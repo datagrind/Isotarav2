@@ -1,10 +1,13 @@
 # Isotara Listings — Phase 1 subsystem spec
 
-Status: **PLAN, awaiting Ben's approval.** Nothing in this document is built yet.
+Status: **Approved by Ben and built** on branch `feat/isotara-listings` (local commits only, not
+pushed). The text describes the system as built. Section 12 lists every place where the build
+differs from the plan Ben approved.
 
-Format: Markdown. The brief asks for ASM (Agent Semantic Markup) per `docs/ASM_SPEC.html`
-"if present in the repo". That file is not in the repo, and neither are `AGENTS.md` or
-`WORKFLOW.md`, so these specs are Markdown. They convert to ASM once the spec file is added.
+Format: Markdown. Ben's standard for agent-facing specs is ASM (Agent Semantic Markup) per
+`docs/ASM_SPEC.html`. That file is not in the repo yet (last checked against `origin/main` at
+`332b143`), and neither are `AGENTS.md` or `WORKFLOW.md`. These four documents convert to ASM once
+the spec file is added.
 
 Companion documents:
 
@@ -52,19 +55,19 @@ the plan accepts the defaults.
 | D1 **(Ben)** | The Next.js app is a new self-contained package in `web/`. The legacy Vite app at the repo root is not edited and not deleted in Phase 1. | Keeps the legacy `npm run verify` green, touches no non-Listings file, and gives the port a clean home. Removing the legacy app is a later, separate decision. |
 | D2 **(Ben)** | Phase 1 ports the design system and the parts Listings uses. The workspace views (Overview, Rent, Books, Maintenance, Messages, Statement, Integrity) are not ported in Phase 1. | They are not needed to be searchable, and porting their SQLite/JSON backend to Supabase is a project of its own. `PORT_MAP.md` lists each one. |
 | D3 **(Ben)** | Auto-publish reads managed rentals from a contract relation, `listings.managed_rentals`. In Phase 1 it is a table; when the Isotara workspace lives in Supabase it becomes a view over the real tables with the same columns. | I could not read the paused project, so I do not know where managed rentals live. The one-action publish, the adapter interface and the UI are all real; only the feed into that relation is open. |
-| D4 **(Ben)** | A claim is unverified until ownership verification exists. Owner-provided details are saved, and shown on the public page only once the claim is verified. Phase 1 ships a stub verifier (always "pending, postcard planned") and a local-only auto-verifier for tests. | Otherwise anyone can write on the public page of someone else's home. Alternative: show unverified details at once with a "not verified" label; that is one config flag. |
+| D4 **(Ben)** | A claim is unverified until ownership verification exists. Owner-provided details are saved, and shown on the public page only once the claim is verified. Phase 1 ships a stub verifier (always "pending, postcard planned") and a local-only auto-verifier for tests. Ben confirmed: unverified claims stay private. | Otherwise anyone can write on the public page of someone else's home. The database enforces it: `visible` is derived from the claim's status by a trigger and no user can set it. |
 | D5 **(Ben)** | Listings can be posted only for addresses in an active market (one row today: 95610). | Outside the market there are no property or landing pages to carry the listing. Markets are rows, so adding a ZIP is data, not code. |
 | D6 | No map view in Phase 1. `lat`/`lng` columns exist and stay empty until a source provides them. | The brief says "map view if the existing UI supports one cleanly". It has none; adding one means a new library and a tile provider. |
 | D7 | Owner of record is never ingested. The import record type has no owner field. | "Excluded from display" is safest when the data never enters the system. Postcard verification needs the property address, not the owner's name. |
 | D8 | The property page is the one canonical, indexable page per home. An active listing shows on it. The share URL `/l/{shortId}` renders the same view with listing-specific Open Graph tags, `noindex`, canonical → property page. | One URL per home for Google; one link per listing for Facebook, groups and Craigslist. |
 | D9 | Contact details are not in the HTML or JSON-LD. A "Show contact" button fetches them through a rate-limited server action. | Cuts scraping and spam without building an email relay. |
 | D10 | Landing pages with zero matching listings are `noindex,follow` and left out of the sitemap. They still render. | Empty pages read as soft 404s and hurt credibility. |
-| D11 | All four computed-fact slots (estimate, school district, flood zone, nearby sales) render a "planned" state. No values. | The brief: sources are TBD, do not fake values. Each slot is a provider that can go live independently. |
+| D11 | All five computed-fact slots (rent estimate, price estimate, school district, flood zone, nearby sales) render a "planned" state. No values. | The brief: sources are TBD, do not fake values. Each slot is a provider that can go live independently. |
 | D12 | Rendering uses the route-segment model (`revalidate`, `generateStaticParams`), not the opt-in Cache Components flag. | It is the stable default in Next.js 16.5 and is enough for static pages with timed and on-demand revalidation. |
 | D13 | Sample data is fictional, flagged `is_sample`, labelled "Sample data" on the page, and `noindex` unless `LISTINGS_INDEX_SAMPLE=1`. The sample importer refuses a non-local database. | Sample rows must never look like real homes to Google or to people. |
 | D14 | No new CSS framework, component library, ORM, validation library or map library. Validation follows the legacy `field()`/`amount()` convention. | "Must look like Isotara, not a new app." |
 
-### New dependencies (need Ben's approval; approving the plan approves these)
+### New dependencies (approved by Ben with the plan)
 
 All in `web/package.json`. The root `package.json` is not changed.
 
@@ -82,25 +85,32 @@ All in `web/package.json`. The root `package.json` is not changed.
 
 ```
 web/
-  package.json  next.config.ts  tsconfig.json  proxy.ts  env.example  .gitignore
+  package.json  next.config.ts  tsconfig.json  proxy.ts  env.example  .gitignore  README.md
+  AGENTS.md       written by `next dev`; points agents at the bundled Next.js docs
   app/            routes (see ROUTE_MAP.md)
   components/
-    ui/           ported primitives: ui.tsx, Modal.tsx, Brand.tsx
-    site/         SiteHeader, SiteFooter, AccountLink, Neighborhood, ListingCard, PropertyCard
-    listings/     property/  browse/  claim/  post/
+    ui/           ported primitives: ui.tsx, Modal.tsx, Brand.tsx, Toast.tsx
+    site/         SiteHeader, SiteFooter, AccountLink, Neighborhood, ListingCard, PropertyCard,
+                  Breadcrumbs, JsonLd, footer-cities.ts
+    listings/     property/  browse/  claim/  post/  shared/ (PhotoUploader, AccountShell)
   lib/
-    supabase/     server.ts  browser.ts  anon.ts  service.ts  session.ts
+    supabase/     env.ts  anon.ts  server.ts  browser.ts  service-core.ts  service.ts
+                  session.ts  proxy.ts
     listings/     types.ts config.ts slug.ts urls.ts landing.ts format.ts validation.ts
-                  queries.ts revalidate.ts jsonld.ts
-                  facts/  verification/  sources/  import/  actions/
-  styles/         ported CSS (as-is) + one new file per task
+                  queries.ts revalidate.ts jsonld.ts sitemap.ts rate-limit.ts
+                  facts/  verification/  sources/  import/  actions/  account/
+  styles/         ported CSS (as-is) + listings-{site,property,browse,account,post}.css
   public/         mark.svg  home0-5.webp  neighborhood.webp  og-default.png
   data/sample/    95610-parcels.json
-  scripts/        import.ts  make-og-default.mjs  verify/
-  supabase/       config.jsonc  migrations/  seed.sql
+  scripts/        import.ts  seed-dev.ts  stack.mjs  make-og-default.mjs  verify/
+  supabase/       config.jsonc  migrations/
   tests/          unit/  rls/  e2e/
 docs/listings/    these specs
 ```
+
+`lib/listings/account/` holds signed-in reads shared by account pages (claims, photos, listings).
+`lib/supabase/service-core.ts` is the secret-key client without the `server-only` guard, so the
+CLI scripts and tests can load it; `service.ts` wraps it for the app.
 
 Import rule: files under `web/lib`, `web/scripts` and `web/tests` use relative imports with
 explicit `.ts` extensions, as the legacy repo does, so Node 24 runs them directly. `app/` and
@@ -112,12 +122,18 @@ New CSS classes use the prefix `ls-` (existing prefixes: `pr-`, `svc-`, `rent-`,
 
 | Page group | Mode |
 |---|---|
-| Home, city, property, landing, share | Static with `revalidate = 3600`; `generateStaticParams` from the database (returns `[]` if the database is unreachable at build); `dynamicParams = true`; server actions call `revalidatePath` after writes |
+| Home, property, landing, share | Static with `revalidate = 3600`; `generateStaticParams` from the database (returns `[]` if the database is unreachable at build); `dynamicParams = true`; server actions call `revalidatePath` after writes. Property pages are prebuilt for homes with a public listing; every other home is rendered on first request and then cached |
+| City | Server-rendered per request, because the list of all homes is paged with `?page=` |
 | Search | Server-rendered per request, `noindex` |
 | Auth, claim, account | Server-rendered per request, `noindex` |
+| `/sitemap.xml`, `/sitemaps/*.xml`, `/robots.txt` | Route handlers, revalidated hourly |
 
 The `(site)` layout and its pages never read cookies or headers, so they stay static. The
-"Sign in / Account" control in the header is a small client component.
+"Sign in / Account" control in the header is a small client component. The footer's "Browse by
+city" column reads the active markets on the server and is empty when no database is reachable.
+
+A build with no database succeeds. Until the first hourly revalidation, the prebuilt home page
+then shows its empty states; every other page renders from the database on request.
 
 ### 4.3 Data access
 
@@ -131,7 +147,13 @@ The `(site)` layout and its pages never read cookies or headers, so they stay st
 Every query selects from the `listings` schema with `.schema('listings')`. Environment:
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
 `NEXT_PUBLIC_SITE_URL`, `GOOGLE_SITE_VERIFICATION`, `LISTINGS_INDEX_SAMPLE`,
-`LISTINGS_DEV_AUTO_VERIFY`.
+`LISTINGS_DEV_AUTO_VERIFY` (honoured only when the Supabase URL is local). The RLS tests also
+read `LISTINGS_DB_URL`, the direct Postgres URL of the local stack. `web/env.example` documents
+each one.
+
+Local stacks: `node scripts/stack.mjs <start|reset|stop|status|env> --slot N` runs an isolated
+Supabase stack per worktree (slot N uses API port 54321 + 100·N and Postgres port 54322 + 100·N),
+so parallel worktrees never share a database.
 
 ### 4.4 Auth
 
@@ -144,8 +166,10 @@ returns no session the user sees "Check your email", and `/auth/confirm` complet
 ### 4.5 Photos
 
 Bucket `listing-photos` (public read). The browser uploads to `{userId}/{uuid}.{ext}`; storage
-policies allow a user to write only under their own folder. Limits: 12 photos per listing, 8 MB
-each, JPEG/PNG/WebP. Pages render them with `next/image`. A home with no photos shows one of the
+policies allow a user to write only under their own folder. Limits: 12 photos per listing or
+claim (a database trigger), 8 MB each and JPEG/PNG/WebP only (bucket settings). One uploader,
+`components/listings/shared/PhotoUploader.tsx`, serves both the owner editor and the listing
+form. Pages render photos with `next/image`. A home with no photos shows one of the
 six illustrated covers, chosen by a hash of its id, captioned "Illustration, not a photo of this
 home".
 
@@ -154,23 +178,24 @@ home".
 ```ts
 // lib/listings/import/adapter.ts — public parcel data. No owner fields exist on ParcelRecord.
 export interface ParcelSourceAdapter {
-  id: string
+  id: string                     // stored as properties.source; never changes once data is imported
   label: string
+  sample?: boolean               // true for fictional data: rows load with is_sample = true
   fetch(opts: { zip: string }): AsyncIterable<ParcelRecord>
 }
 
 // lib/listings/verification/ownership.ts — planned method: mailed postcard code.
 export interface OwnershipVerifier {
   id: string
-  start(claim: OwnerClaim, property: Property): Promise<
-    { status: 'pending'; method: 'postcard'; message: string } | { status: 'verified'; method: 'dev-auto' }
-  >
+  start(claim: OwnerClaim, property: Property): Promise<OwnershipStart>
+  // OwnershipStart = { status: 'pending'; method: 'postcard'; message: string }
+  //                | { status: 'verified'; method: 'dev-auto' }
   confirm(claim: OwnerClaim, code: string): Promise<{ ok: boolean; reason?: string }>
 }
 
 // lib/listings/verification/trust.ts — the later Isotara verification layer plugs in here.
 export interface ListingTrustProvider {
-  badges(listing: Listing, property: Property): Promise<TrustBadge[]>   // Phase 1: always []
+  badges(listing: Listing | PublicListing, property: Property): Promise<TrustBadge[]>   // Phase 1: always []
 }
 
 // lib/listings/facts/provider.ts — rent estimate, price estimate, school district, flood zone, nearby sales.
@@ -178,6 +203,7 @@ export interface FactProvider {
   key: FactKey
   label: string
   status: 'planned' | 'available'                                       // Phase 1: all 'planned'
+  summary: string                // one line: what the slot will show and from which public data
   load(property: Property): Promise<FactValue | null>
 }
 
@@ -187,6 +213,12 @@ export interface ManagedRentalSource {
   get(userId: string, sourceRef: string): Promise<ManagedRental | null>
 }
 ```
+
+Implementations in Phase 1: `sample` adapter (`import/sample.ts`); `postcardStubVerifier` and
+`createDevAutoVerifier`, chosen by `getOwnershipVerifier()`; `noTrustProvider` behind
+`getTrustProvider()` — the listing panel already calls it and renders whatever badges it returns;
+five planned providers in `facts/index.ts`; `createSupabaseManagedRentalSource()` over
+`listings.managed_rentals`.
 
 ## 5. Scope item → implementation
 
@@ -219,7 +251,7 @@ indexable page emits a self-referencing canonical from `NEXT_PUBLIC_SITE_URL`.
 | Home | `Organization`, `WebSite` |
 | City | `BreadcrumbList`, `ItemList` |
 | Landing | `BreadcrumbList`, `ItemList` |
-| Property, no active listing | `SingleFamilyResidence` or `Residence` (address, bedrooms, bathrooms, floor size, year built), `BreadcrumbList` |
+| Property, no active listing | One accommodation type by property type — `SingleFamilyResidence` (single family), `Apartment` (condo), `House` (townhouse, manufactured), `Accommodation` (multi-family, other), `Place` (land) — with address, bedrooms, bathrooms, floor size, year built; `BreadcrumbList`. Plain `Residence` is not used: schema.org gives it no bedroom or bathroom properties |
 | Property with an active listing, and share page | The residence + `RealEstateListing` with an `Offer` (price, USD, lease or sell, valid-through; monthly unit price for rentals), `BreadcrumbList` |
 
 **Sitemaps.** `/sitemap.xml` is a sitemap index. It points to `/sitemaps/static.xml`,
@@ -227,22 +259,36 @@ indexable page emits a self-referencing canonical from `NEXT_PUBLIC_SITE_URL`.
 capped at 45,000 URLs. Next.js does not generate a sitemap index itself, so these are route
 handlers.
 
+Sample homes are left out of the property and listing sitemaps unless `LISTINGS_INDEX_SAMPLE=1`.
+
 **robots.txt.** Allows the public site, disallows `/account`, `/claim`, `/sign-in`, `/sign-up`,
-`/auth`, `/search`, and names the sitemap index.
+`/auth`, `/search` and `/styleguide`, and names the sitemap index. `/l/` stays crawlable so
+social networks can read share cards; those pages carry `noindex` in their meta tags.
 
 **Search Console.** `GOOGLE_SITE_VERIFICATION` is emitted as the verification meta tag on every
 page. Connecting is: set the variable, deploy, press Verify.
 
 ## 7. Security and privacy
 
-- RLS on every `listings` table, explicit grants per role, no blanket `GRANT ALL`.
+- RLS on every `listings` table, explicit grants per role and per column, no blanket `GRANT ALL`
+  to `anon` or `authenticated`.
+- The Data API is public, so every rule holds in the database, not only in the app: slug and
+  address normalisation for user-created homes, the 60-day expiry clamp, the 10-active-listings
+  cap, the 12-photo cap, the Isotara-listing rule (own rental, same address, rent only), and
+  claim visibility. `DATA_MODEL.md` lists the triggers and helper functions.
 - The secret key is used only in server files and the import CLI.
 - Contact details live in their own table that anonymous users cannot read.
 - User text is rendered as plain text; lengths are capped server-side.
 - Users cannot set their own claim to verified: the insert policy pins `status = 'pending'`, and
   only the service role updates it.
 - Known gaps, listed as TODOs, not built: "report this listing", EXIF stripping on uploaded
-  photos, and a durable (non in-memory) rate limiter.
+  photos, and a durable rate limiter (the contact-reveal limiter is in memory, per process, keyed
+  by `x-forwarded-for`).
+- Photos added to a pending claim: the photo rows are private until the claim is verified, but
+  the files sit in the public bucket under an unguessable `{userId}/{uuid}` path. A private
+  bucket with signed URLs would close that; it is not built.
+- `properties.created_by` and `listing_photos.uploaded_by` (user ids, no names or emails) are
+  readable by anonymous users.
 
 ## 8. Verification plan
 

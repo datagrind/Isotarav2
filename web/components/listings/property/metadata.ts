@@ -1,6 +1,6 @@
 // Metadata helpers shared by the property page and the share page.
 import type { Metadata } from 'next'
-import { indexSample } from '@/lib/listings/config'
+import { USER_PROPERTY_SOURCE, indexSample } from '@/lib/listings/config'
 import { formatAddress, formatHomeSummary, formatPrice, kindLabel, propertyTypeLabel } from '@/lib/listings/format'
 import type { ListingPhoto, Property, PropertyPageData, PublicListingDetail } from '@/lib/listings/types'
 import { photoUrl } from '@/lib/listings/urls'
@@ -18,9 +18,15 @@ export function shareImage(photos: ListingPhoto[], street: string): ShareImage {
   }
 }
 
-/** Sample homes are fictional: kept out of the index unless the site is told otherwise. */
-export function sampleRobots(property: Property): Metadata['robots'] | undefined {
-  return property.is_sample && !indexSample() ? { index: false, follow: true } : undefined
+/**
+ * Two kinds of home stay out of the index: sample homes (fictional, unless the site is told
+ * otherwise) and a home a user added while posting once it has no public listing — its page then
+ * holds only a typed address, no public-record facts.
+ */
+export function propertyRobots(property: Property, hasPublicListing: boolean): Metadata['robots'] | undefined {
+  const sample = property.is_sample && !indexSample()
+  const bareUserHome = property.source === USER_PROPERTY_SOURCE && !hasPublicListing
+  return sample || bareUserHome ? { index: false, follow: true } : undefined
 }
 
 /** One honest sentence from the known facts and, if listed, the price. */

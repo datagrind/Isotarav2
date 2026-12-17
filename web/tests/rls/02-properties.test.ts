@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
-import { Fixtures, anonClient, rand, serviceClient } from './helpers.ts'
+import { countProperties, listProperties } from '../../lib/listings/queries.ts'
+import { Fixtures, anonClient, rand, serviceClient, shortId } from './helpers.ts'
 
 const service = serviceClient()
 const fx = new Fixtures(service)
@@ -110,6 +111,82 @@ describe('rls 02: homes created by users', () => {
     fx.propertyIds.push(first.data!.id)
     const second = await bob.client.from('properties').insert({ zip: '95610', address_line: line.toUpperCase(), source: 'user' })
     assert.ok(second.error, 'duplicate slug must be rejected')
+  })
+})
+
+describe('rls 02: homes added by users stay out of public lists until they carry a listing', () => {
+  test('4. such a home is in the sitemap view only while it has a public listing, and never in the city directory', async () => {
+    const carol = await fx.user('carol')
+    const anon = anonClient()
+    const created = await carol.client
+      .from('properties')
+      .insert({ zip: '95610', address_line: `31 Quillfeather Way ${rand(6)}`, source: 'user' })
+      .select('id, state, city_slug')
+      .single()
+    assert.equal(created.error, null)
+    const id = created.data!.id as string
+    fx.propertyIds.push(id)
+
+    const inSitemap = async (): Promise<{ has_listing: boolean }[]> => {
+      const { data, error } = await anon.from('sitemap_properties').select('has_listing').eq('id', id)
+      assert.equal(error, null)
+      return (data ?? []) as { has_listing: boolean }[]
+    }
+    assert.deepEqual(await inSitemap(), [], 'a bare typed address is not in any sitemap')
+
+    const listing = await carol.client
+      .from('listings')
+      .insert({
+        short_id: shortId(), property_id: id, kind: 'rent', price_cents: 150000,
+        title: 'One bedroom', description: 'Near the park.', posted_by: carol.id,
+      })
+      .select('id')
+      .single()
+    assert.equal(listing.error, null)
+    assert.deepEqual(await inSitemap(), [{ has_listing: true }])
+
+    const paused = await carol.client.from('listings').update({ status: 'paused' }).eq('id', listing.data!.id).select('id')
+    assert.equal(paused.error, null)
+    assert.deepEqual(await inSitemap(), [], 'and it leaves the sitemap when the listing is no longer public')
+
+    const city = { state: created.data!.state as string, citySlug: created.data!.city_slug as string }
+    const directory = await listProperties(city, { pageSize: 100 }, anon)
+    assert.ok(!directory.rows.some((row) => row.id === id), 'the city directory lists public-record homes only')
+    assert.ok(!directory.rows.some((row) => row.source === 'user'))
+    const { count } = await service
+      .from('properties')
+      .select('id', { count: 'exact', head: true })
+      .eq('state', city.state)
+      .eq('city_slug', city.citySlug)
+      .neq('source', 'user')
+    assert.equal(await countProperties(city, anon), count ?? 0)
+  })
+
+  test('4. one account can add at most 20 new addresses a day', async () => {
+    const dave = await fx.user('dave')
+    const erin = await fx.user('erin')
+    const tag = rand(6)
+    const rows = Array.from({ length: 20 }, (_, i) => ({ zip: '95610', address_line: `${4000 + i} Capfeather Way ${tag}`, source: 'user' }))
+    const first = await dave.client.from('properties').insert(rows).select('id')
+    assert.equal(first.error, null)
+    assert.equal(first.data?.length, 20)
+    fx.propertyIds.push(...first.data!.map((row) => row.id as string))
+
+    const over = await dave.client.from('properties').insert({ zip: '95610', address_line: `4999 Capfeather Way ${tag}`, source: 'user' }).select('id')
+    assert.equal(over.error?.code, '23514')
+    assert.match(over.error?.message ?? '', /at most 20 new addresses a day/)
+
+    // The cap is per account: another user is not affected.
+    const other = await erin.client.from('properties').insert({ zip: '95610', address_line: `4998 Capfeather Way ${tag}`, source: 'user' }).select('id').single()
+    assert.equal(other.error, null)
+    fx.propertyIds.push(other.data!.id)
+
+    // A batch that would cross the cap is rejected whole.
+    const batch = Array.from({ length: 20 }, (_, i) => ({ zip: '95610', address_line: `${6000 + i} Capfeather Way ${tag}`, source: 'user' }))
+    const crossing = await erin.client.from('properties').insert(batch).select('id')
+    assert.equal(crossing.error?.code, '23514')
+    const { count } = await service.from('properties').select('id', { count: 'exact', head: true }).eq('created_by', erin.id)
+    assert.equal(count, 1)
   })
 })
 

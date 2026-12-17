@@ -51,6 +51,14 @@ export const PRICE_BANDS = {
 
 export const LISTING_TTL_DAYS = 60
 export const MAX_ACTIVE_LISTINGS_PER_USER = 10
+
+/**
+ * `properties.source` of a home that a user added while posting (not from public records).
+ * Such a home is indexable, in sitemaps and in the city directory only while it carries a public listing.
+ */
+export const USER_PROPERTY_SOURCE = 'user'
+/** New addresses one account may add in 24 hours. The database enforces it. */
+export const MAX_USER_HOMES_PER_DAY = 20
 export const PRICE_CENTS_MAX = 99_999_999_999
 
 export const MAX_PHOTOS = 12
