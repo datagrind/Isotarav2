@@ -290,29 +290,49 @@ page. Connecting is: set the variable, deploy, press Verify.
 - `properties.created_by` and `listing_photos.uploaded_by` (user ids, no names or emails) are
   readable by anonymous users.
 
-## 8. Verification plan
+## 8. Verification
 
 One command, `npm run verify` in `web/`, runs everything below against a throwaway local Supabase
-stack. It never touches the live project.
+stack. It refuses to start unless the Supabase URL is local, never reads or writes `.env.local`,
+and never touches the live project. `web/README.md` lists its flags.
 
-1. `tsc --noEmit` and `next build` pass.
-2. Unit tests (`node --test`): slugs, landing combinations, formatters, validation, import
-   normalisation, JSON-LD builders, sitemap chunking.
-3. Database: `supabase db reset` applies the four migration files to the local stack; the RLS
-   suite proves that anonymous users cannot read contacts, claims, managed rentals or inactive
-   listings, and that a user cannot verify their own claim or edit another user's rows.
-4. Server rendering: each public page type is fetched without JavaScript and the raw HTML must
-   contain the H1, the address or listing text, the canonical link, the Open Graph tags and the
-   JSON-LD script.
-5. Sitemaps: the index and every child validate with `xmllint` against the sitemaps.org schemas;
-   every listed URL returns 200 with a matching canonical. `robots.txt` names the index.
-6. JSON-LD: every block parses and passes a rule-based checker (allowed types, required
-   properties, absolute URLs, no empty values). Local only, no calls to Google.
-7. Browser scenarios (Chromium): claim flow end to end with test data; post a rental with a
-   photo; auto-publish a managed rental; search and filters; share page tags; no horizontal
-   overflow at 1440, 768, 390 and 360 px.
-8. `npx modern-web-guidance legacy-scan` on `web/`; no finding in a file this work touched.
-9. The legacy root `npm run verify` still passes, proving nothing outside `web/` and `docs/` changed.
+| Step | What it proves |
+|---|---|
+| `typecheck` | `next typegen` and `tsc --noEmit` pass |
+| `unit` | 125 unit tests (`node --test`): slugs, landing combinations, formatters, validation, import normalisation, JSON-LD builders, sitemap chunking, URL helpers, the rate limiter, fact slots, and the harness's own checkers against deliberately broken fixtures |
+| `stack` | A local stack starts and `db reset` applies the four migration files to a clean database |
+| `rls` | 62 database tests through the Data API as anonymous, as two users and as the service role: who can read and write what, the caps, the triggers, the views, storage |
+| `data` | The sample import loads 24 homes; a second import inserts 0; the development seed loads |
+| `build`, `app` | `next build` passes and `next start` answers |
+| `e2e` (phase A) | See the checks below |
+| `phase-b` | Rebuild with `LISTINGS_INDEX_SAMPLE=1` and `LISTINGS_DEV_AUTO_VERIFY=1`, then the two phase B checks |
+| `legacy-scan` | `npx modern-web-guidance legacy-scan`: no finding in `app/`, `components/`, `lib/` or `styles/listings-*.css` |
+| `legacy-app` | The legacy root `npm run verify` still passes: 16 unit tests, build, five browser scenarios |
+
+Checks (`web/tests/e2e/checks/`). Expected values are read from the database at run time, not
+hard-coded.
+
+| Check | Phase | What it proves |
+|---|---|---|
+| `ssr` | A | Each public page type, fetched as raw HTML with no JavaScript: status, one `h1`, expected content, absolute canonical, Open Graph and Twitter tags, the Search Console tag, `noindex` exactly where it belongs, the 404 cases, and no contact email or phone in any page |
+| `jsonld` | A | Every JSON-LD block parses and follows the rules: allowed types and the expected types per page, required properties, absolute same-origin URLs, no empty values, no contact properties |
+| `sitemaps` | A | `robots.txt`; the index and every child validate with `xmllint` against the sitemaps.org schemas; every `<loc>` is unique, returns 200 and equals that page's canonical; nothing `noindex` is listed |
+| `search` | A | Every filter narrows as the database says it should; pagination; the canonical of a search that equals a landing page; the form works with JavaScript off |
+| `claim` | A | The claim flow in Chromium, end to end with test data: sign up, claim, edit details, upload a photo; the claim, details and photos stay private; after the claim is set to verified the public page shows the owner's details; another user cannot read or change them |
+| `post` | A | Post a rental with a photo at a new address; it appears on its page, the landing page and search; contact reveal; pause, resume, renew, close; a ZIP outside the market is refused; the rules for user-added addresses |
+| `publish` | A | One-action publish of a managed rental, idempotent; unpublish; re-publish re-activates the same row; another user cannot publish it |
+| `layout` | A | 14 pages at 1440, 768, 390 and 360 px: no horizontal overflow, no console errors |
+| `sitemaps-indexed` | B | With sample indexing on, every home is in exactly one sitemap file, and user-added homes without a listing are in none |
+| `claim-auto-verify` | B | With the local-only instant verifier on, a claim is verified at once and the details show publicly |
+
+Each pure checker is unit-tested against broken fixtures (a page with no canonical, two `h1`s, a
+contact email in the HTML; JSON-LD with a relative URL or an empty value; a sitemap that fails
+the schema). Each browser check was shown to fail once by a deliberate fault and to pass again
+after the fault was removed.
+
+Not covered by the gate: real email delivery for sign-up confirmation, the 8 MB and 12-photo
+upload limits in the browser (the database tests cover the 12-photo cap), screen-reader testing,
+and anything against a hosted Supabase project or Google.
 
 ## 9. Work as executed
 

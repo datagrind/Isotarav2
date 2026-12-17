@@ -95,7 +95,7 @@ style-guide page `/styleguide` shows every ported pattern side by side for revie
 
 | Source | Verdict | Destination |
 |---|---|---|
-| `tests/browser.mjs` — fork the built server on a free port with a temporary database, then run scenario scripts | Changed | `web/tests/e2e/harness.mjs`, `run.mjs` against `next start` and the local Supabase stack |
-| `tests/layout.mjs` — no horizontal overflow at 1440, 768, 390, 360 px | Changed | `web/tests/e2e/checks/layout.mjs` over the public pages |
+| `tests/browser.mjs` — fork the built server on a free port with a temporary database, then run scenario scripts | Changed | `web/scripts/verify/run.mjs` (starts the local Supabase stack and `next start`), `web/tests/e2e/run.mjs` and `harness.mjs` (run the checks) |
+| `tests/layout.mjs` — no horizontal overflow at 1440, 768, 390, 360 px | Changed | `web/tests/e2e/checks/layout.mjs` over 14 public and account pages |
 | `node --test` unit tests | As-is (convention) | `web/tests/unit/*.test.ts` |
 | The legacy suites themselves | Not touched | They keep running from the repo root |
