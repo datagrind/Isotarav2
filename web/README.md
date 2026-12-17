@@ -61,7 +61,7 @@ One repeatable command that proves the site works against a throw-away local sta
 
 | Flag | Meaning |
 | --- | --- |
-| `--slot N` | Stack slot (default 0). Use your own slot; never share one |
+| `--slot N` | Stack slot (default 0). The run resets that slot's database and, without `--keep`, stops the stack and deletes its data. Use your own slot; never share one |
 | `--port P` | Port for the production server (default 3100) |
 | `--only a,b` / `--skip a,b` | Run only, or leave out, the named steps. Skipped steps are printed as SKIPPED |
 | `--keep` | Leave the stack running afterwards (the app server is always stopped) |
