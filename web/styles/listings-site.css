@@ -1,0 +1,478 @@
+/*
+  Isotara Listings: the public site shell and the additions the ported design system needs.
+  Every new class is prefixed ls-. Colours, radii, shadows, spacing and type sizes are the
+  nine root tokens and the values already used in style.css, shell.css, property.css and
+  overview.css. The ported files are never edited: where the legacy app-shell rules do not
+  suit a normally scrolling public page, they are overridden here under body.ls-site.
+*/
+
+/* ---------- Page frame (overrides for the app shell) ---------- */
+
+/* The legacy CSS sizes the page for a fixed app shell (.app, .shell, #root, 100dvh panels).
+   A public page is an ordinary document: a column that is at least one screen tall, with the
+   footer pushed down by short pages, and the document itself doing the scrolling. */
+body.ls-site {
+  --ls-gutter: 16px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--ink);
+  overflow-x: clip;
+}
+@media (min-width: 661px) {
+  body.ls-site {
+    --ls-gutter: clamp(23px, 2.65vw, 48px);
+  }
+}
+body.ls-site > main {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+/* style.css locks the body with overflow: hidden while a dialog is open. That hides the root
+   scrollbar and shifts the page sideways. The native modal already makes the page inert, so
+   the lock is replaced by scroll containment on the dialog and its backdrop. */
+body.ls-site:has(dialog[open]) {
+  overflow: visible;
+}
+body.ls-site dialog:modal {
+  overscroll-behavior: contain;
+}
+body.ls-site dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* style.css has no rule for links, so they would show the browser's blue. */
+:where(body.ls-site) a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+body.ls-site a:is(.btn, .icon-btn, .card, .brand, .pr-tile) {
+  text-decoration: none;
+}
+body.ls-site a.btn:not(.primary),
+body.ls-site a.icon-btn,
+body.ls-site a.brand,
+body.ls-site a.card {
+  color: var(--ink);
+}
+
+/* Skip link: first focusable element of every page. */
+.ls-skip {
+  position: absolute;
+  z-index: 10;
+  left: 12px;
+  top: 12px;
+  padding: 10px 15px;
+  border-radius: 9px;
+  background: var(--pine);
+  color: white;
+  font-weight: 600;
+  font-size: 13.5px;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.ls-skip:focus {
+  transform: none;
+}
+body.ls-site a.ls-skip {
+  color: white;
+}
+
+/* ---------- Width rules ---------- */
+
+.ls-container {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding-inline: var(--ls-gutter);
+}
+.ls-container.narrow {
+  max-width: 720px;
+}
+.ls-container.form {
+  max-width: 480px;
+}
+/* A page body: the container plus the workspace's vertical rhythm. */
+.ls-page {
+  padding-block: 27px 60px;
+}
+.ls-page > * + * {
+  margin-top: 20px;
+}
+@media (max-width: 660px) {
+  .ls-page {
+    padding-block: 16px 48px;
+  }
+}
+.ls-section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.ls-section > h2 {
+  font: 520 26px/1.2 var(--display);
+  letter-spacing: -0.6px;
+}
+.ls-lede {
+  color: var(--muted);
+  max-width: 62ch;
+}
+
+/* ---------- Site header ---------- */
+
+.ls-header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.ls-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  padding-block: 12px;
+}
+/* .brand is made for the dark sidebar; on a white bar it takes the access panel's treatment. */
+.ls-header .brand {
+  color: var(--pine);
+  flex-shrink: 0;
+}
+.ls-header .brand-mark {
+  background: var(--pine);
+  padding: 4px;
+  border-radius: 9px;
+}
+.ls-nav ul,
+.ls-footer ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ls-nav ul {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ls-navlink,
+body.ls-site a.ls-navlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background 0.16s;
+}
+.ls-navlink:hover {
+  background: var(--soft);
+}
+.ls-header-end {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 660px) {
+  /* Brand and the two links on the first row, the actions on the second. */
+  .ls-header-inner {
+    gap: 4px 12px;
+  }
+  .ls-header-end {
+    flex: 1 0 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    padding-top: 4px;
+  }
+}
+
+/* ---------- Site footer ---------- */
+
+.ls-footer {
+  margin-top: 40px;
+  background: var(--pine);
+  color: #cee0d8;
+  font-size: 14px;
+}
+.ls-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  padding-block: 44px 36px;
+}
+.ls-footer-about {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  max-width: 38ch;
+}
+.ls-footer-about p {
+  color: #cee0d8;
+}
+.ls-footer-title {
+  margin: 0 0 10px;
+  color: #9ab8ad;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+.ls-footer li + li {
+  margin-top: 4px;
+}
+body.ls-site .ls-footer a:not(.brand) {
+  display: inline-block;
+  padding-block: 4px;
+  color: #cee0d8;
+  text-decoration: none;
+}
+body.ls-site .ls-footer a:not(.brand):hover {
+  color: white;
+  text-decoration: underline;
+}
+body.ls-site .ls-footer :focus-visible {
+  outline-color: #d6edac;
+}
+.ls-footer-note {
+  grid-column: 1 / -1;
+  padding-top: 20px;
+  border-top: 1px solid #ffffff29;
+  color: #9ab8ad;
+  font-size: 13px;
+}
+@media (max-width: 660px) {
+  .ls-footer-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    padding-block: 34px 28px;
+  }
+}
+
+/* ---------- Breadcrumbs ---------- */
+
+.ls-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ls-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ls-crumbs li + li::before {
+  content: '/';
+  content: '/' / '';
+  color: #aebfb3;
+}
+.ls-crumbs a {
+  color: var(--muted);
+}
+.ls-crumbs a:hover {
+  color: var(--ink);
+}
+.ls-crumbs [aria-current='page'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- Cards: listing and property ---------- */
+
+/* .pr-tile.card was written for a <button>; as a link it needs no underline and no button font. */
+a.pr-tile.card {
+  position: relative;
+  text-decoration: none;
+}
+a.pr-tile.card:focus-visible {
+  outline-offset: 3px;
+}
+/* next/image writes width and height attributes; keep the 2.1 ratio from property.css. */
+.pr-tile img {
+  height: auto;
+}
+.ls-cover-label {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #fffbeaeb;
+  backdrop-filter: blur(9px);
+  color: #254636;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 2px 9px #19201e33;
+}
+.ls-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill.ls-sale {
+  background: #e5effb;
+  color: #416fa1;
+}
+.ls-price {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.ls-summary {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pr-info .ls-badges + .pr-split,
+.pr-info .ls-price + .pr-split {
+  margin-top: 0;
+}
+
+/* ---------- Segmented control (from rent.css .rent-switch, same declarations) ---------- */
+
+.ls-switch {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  background: #eaece7;
+  padding: 4px;
+  border-radius: 12px;
+  gap: 0;
+}
+.ls-switch :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 16px;
+  font-size: 14px;
+  color: var(--muted);
+  border-radius: 9px;
+  text-decoration: none;
+}
+.ls-switch :is(button, a)[aria-pressed='true'],
+.ls-switch :is(button, a)[aria-current] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 3px #25433817;
+}
+.ls-switch b {
+  font-size: 12px;
+  color: var(--green);
+  margin-left: 3px;
+}
+body.ls-site .ls-switch a {
+  color: var(--muted);
+}
+body.ls-site .ls-switch a[aria-current] {
+  color: var(--ink);
+}
+
+/* ---------- Small helpers ---------- */
+
+.ls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ls-cards {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(304px, 100%), 1fr));
+}
+.ls-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Toast and Modal triggers sit in demo rows. */
+.ls-swatches {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+}
+.ls-swatch {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ls-swatch i {
+  display: block;
+  height: 34px;
+  margin-bottom: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.ls-swatch b {
+  color: var(--ink);
+  font-size: 13px;
+}
+.ls-demo {
+  padding: clamp(16px, 2vw, 24px);
+}
+.ls-center {
+  display: grid;
+  place-items: center;
+  padding-block: 40px 60px;
+}
+.ls-notfound-actions {
+  justify-content: center;
+  padding: 0 20px 36px;
+}
+
+/* Display type specimen (the h1 rule from style.css) and the welcome title as a non-h1.
+   The banner's h1 rule is written for the one h1 of a page; a page that shows the banner as a
+   pattern, with another h1 above it, uses an h3 with this class. Same declarations. */
+.ls-specimen {
+  font: 520 38px/1.14 var(--display);
+  letter-spacing: -1.1px;
+}
+.welcome .ls-h1 {
+  font: 520 clamp(36px, 3.25vw, 60px) / 1.06 var(--display);
+  margin: 17px 0 5px;
+  letter-spacing: -0.044em;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px) {
+  .welcome .ls-h1 {
+    font-size: 32px;
+  }
+}
+@media (max-width: 660px) {
+  .welcome .ls-h1 {
+    margin: 11px 0 2px;
+    font-size: 30px;
+  }
+  .ls-specimen {
+    font-size: 32px;
+  }
+}
