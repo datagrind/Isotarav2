@@ -72,11 +72,16 @@ function childEnv(stackEnv, { indexSample = false, autoVerify = false } = {}) {
   for (const key of Object.keys(env)) {
     if (/^(NEXT_PUBLIC_|SUPABASE_|LISTINGS_|GOOGLE_SITE_|E2E_|NEXT_TELEMETRY|CHROMIUM_PATH$|NODE_ENV$)/.test(key)) delete env[key]
   }
+  // `next build` runs an upgrade-advisory check against registry.npmjs.org when it detects a coding
+  // agent (AI_AGENT, CLAUDECODE). The suite must touch nothing outside localhost, so hide those.
+  delete env.AI_AGENT
+  delete env.CLAUDECODE
   return {
     ...env,
     PATH: `${nodeBin}${path.delimiter}${process.env.PATH ?? ''}`,
     NEXT_TELEMETRY_DISABLED: '1',
     DO_NOT_TRACK: '1',
+    NPM_CONFIG_UPDATE_NOTIFIER: 'false',
     ...stackEnv,
     NEXT_PUBLIC_SITE_URL: BASE_URL,
     GOOGLE_SITE_VERIFICATION: TEST_TOKEN,
