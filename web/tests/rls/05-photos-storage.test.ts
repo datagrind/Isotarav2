@@ -91,6 +91,39 @@ describe('rls 05: photo rows', () => {
     assert.equal(byA.data?.length, 1)
   })
 
+  test('11. an uploader can change alt text and order of their own photos, and nothing else', async () => {
+    const photo = await a.client.from('listing_photos').insert({ listing_id: aListing.id, storage_path: path(a.id), uploaded_by: a.id }).select('*').single()
+    assert.equal(photo.error, null)
+    const claimPhoto = await a.client.from('listing_photos').insert({ claim_id: aClaim.id, storage_path: path(a.id), uploaded_by: a.id }).select('*').single()
+    assert.equal(claimPhoto.error, null)
+
+    for (const row of [photo.data!, claimPhoto.data!]) {
+      const edited = await a.client.from('listing_photos').update({ alt: 'Kitchen with a window', sort: 3 }).eq('id', row.id).select('alt, sort')
+      assert.equal(edited.error, null)
+      assert.deepEqual(edited.data, [{ alt: 'Kitchen with a window', sort: 3 }])
+
+      const byB = await b.client.from('listing_photos').update({ alt: 'Changed by someone else' }).eq('id', row.id).select()
+      assert.ok(byB.error || (byB.data ?? []).length === 0, 'another user changes nothing')
+    }
+
+    const forbidden: Record<string, unknown>[] = [
+      { storage_path: path(a.id) },
+      { listing_id: bListing.id },
+      { claim_id: aClaim.id },
+      { uploaded_by: b.id },
+    ]
+    const photoId: string = photo.data!.id
+    for (const change of forbidden) {
+      const result: { error: { code?: string } | null } = await a.client.from('listing_photos').update(change).eq('id', photoId)
+      assert.equal(result.error?.code, '42501', `must not be able to change ${Object.keys(change)[0]}`)
+    }
+    const tooLong = await a.client.from('listing_photos').update({ alt: 'x'.repeat(201) }).eq('id', photoId)
+    assert.ok(tooLong.error, 'alt text is limited to 200 characters')
+
+    const stored = await service.from('listing_photos').select('alt, sort, storage_path, listing_id, uploaded_by').eq('id', photo.data!.id).single()
+    assert.deepEqual(stored.data, { alt: 'Kitchen with a window', sort: 3, storage_path: photo.data!.storage_path, listing_id: aListing.id, uploaded_by: a.id })
+  })
+
   test('11. the 13th photo on a listing, and on a claim, is rejected', async () => {
     const c = await fx.user('c')
     const h1 = await fx.property()

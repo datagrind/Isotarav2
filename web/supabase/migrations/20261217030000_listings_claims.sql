@@ -1,7 +1,8 @@
 -- Isotara Listings, migration 3 of 4: owner claims.
 -- Creates: tables owner_claims and property_owner_details; the helper functions and triggers that
 -- derive the visibility of owner details from the claim status (a user never sets it); the foreign
--- key from listing_photos.claim_id; and the photo policies for claim photos.
+-- key from listing_photos.claim_id; the photo policies for claim photos; and the rule that lets an
+-- uploader edit the alt text and order of their own photos.
 
 -- ---------------------------------------------------------------------------
 -- owner_claims: "Are you the owner?"
@@ -248,4 +249,26 @@ create policy listing_photos_delete_own_claim on listings.listing_photos
     uploaded_by = (select auth.uid())
     and claim_id is not null
     and listings.claim_is_own(claim_id)
+  );
+
+-- Alt text and order are the only photo columns a user may change, and only on photos they
+-- uploaded to their own listing or claim. (Both parent helpers exist from here on, so this rule
+-- lives in this migration.)
+grant update (alt, sort) on listings.listing_photos to authenticated;
+
+create policy listing_photos_update_own on listings.listing_photos
+  for update to authenticated
+  using (
+    uploaded_by = (select auth.uid())
+    and (
+      (listing_id is not null and listings.listing_is_own(listing_id))
+      or (claim_id is not null and listings.claim_is_own(claim_id))
+    )
+  )
+  with check (
+    uploaded_by = (select auth.uid())
+    and (
+      (listing_id is not null and listings.listing_is_own(listing_id))
+      or (claim_id is not null and listings.claim_is_own(claim_id))
+    )
   );

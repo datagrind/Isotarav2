@@ -33,7 +33,9 @@ create table listings.listings (
   -- A user listing has no source_ref; an auto-published one always has the Isotara rental id.
   constraint listings_source_ref_matches_source check (
     (source = 'user' and source_ref is null) or (source = 'isotara' and source_ref is not null)
-  )
+  ),
+  -- Auto-publishing covers managed rentals only, so an Isotara listing is always a rental.
+  constraint listings_isotara_is_rental check (source <> 'isotara' or kind = 'rent')
 );
 
 create index listings_property_idx on listings.listings (property_id);

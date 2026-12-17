@@ -120,7 +120,7 @@ describe('rls 03: listings', () => {
 
     const rental = await service
       .from('managed_rentals')
-      .insert({ owner_user_id: b.id, source_ref: ref, address_line: '1 Quillfeather Way', city: 'Citrus Heights', state: 'CA', zip: '95610', monthly_rent_cents: 200000 })
+      .insert({ owner_user_id: b.id, source_ref: ref, address_line: home.address_line, city: 'Citrus Heights', state: 'CA', zip: '95610', monthly_rent_cents: 200000 })
     assert.equal(rental.error, null)
 
     const wrongOwner = await a.client.from('listings').insert(newListing(a, { source: 'isotara', source_ref: ref }))
@@ -132,10 +132,22 @@ describe('rls 03: listings', () => {
     const noRef = await b.client.from('listings').insert(newListing(b, { source: 'isotara', source_ref: null }))
     assert.ok(noRef.error, 'an isotara listing needs a source_ref')
 
+    const elsewhere = await fx.property()
+    const wrongHome = await b.client
+      .from('listings')
+      .insert(newListing(b, { source: 'isotara', source_ref: ref, property_id: elsewhere.id }))
+    assert.equal(wrongHome.error?.code, '42501', 'a home that is not at the rental address: rejected')
+
+    const asSale = await b.client.from('listings').insert(newListing(b, { source: 'isotara', source_ref: ref, kind: 'sale' }))
+    assert.equal(asSale.error?.code, '23514', 'an isotara listing is always a rental')
+
     const ok = await b.client.from('listings').insert(newListing(b, { source: 'isotara', source_ref: ref })).select('*').single()
     assert.equal(ok.error, null)
     assert.equal(ok.data!.source, 'isotara')
     assert.equal(ok.data!.source_ref, ref)
+
+    const toSale = await b.client.from('listings').update({ kind: 'sale' }).eq('id', ok.data!.id).select()
+    assert.equal(toSale.error?.code, '23514', 'and cannot be turned into a sale listing afterwards')
 
     const twice = await b.client.from('listings').insert(newListing(b, { source: 'isotara', source_ref: ref }))
     assert.ok(twice.error, 'one listing per managed rental')
