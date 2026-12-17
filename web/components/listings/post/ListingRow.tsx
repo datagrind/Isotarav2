@@ -1,5 +1,7 @@
 // One of the poster's listings: what it is, its state, and the small POST forms that change it.
-// Server component; the share control is the shared client component.
+// Server component; the share control is the shared client component. The link to the public page
+// is not prefetched: a prefetch would re-render that page at the very moment a button here changes
+// it (see lib/listings/revalidate.ts).
 import Link from 'next/link'
 import { ExternalLink, Pencil } from 'lucide-react'
 import { ShareButton } from '@/components/listings/property/ShareButton'
@@ -65,7 +67,7 @@ export function ListingRow({ listing }: { listing: ListingWithHome }) {
         <Link className="btn" href={editListingPath(listing.id)}>
           <Pencil aria-hidden="true" /> Edit
         </Link>
-        <Link className="btn" href={propertyPath(listing.property)}>
+        <Link className="btn" href={propertyPath(listing.property)} prefetch={false}>
           View <ExternalLink aria-hidden="true" />
           <span className="ls-sr-only"> public page for {street}</span>
         </Link>

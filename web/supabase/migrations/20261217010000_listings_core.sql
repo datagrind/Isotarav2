@@ -20,7 +20,17 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.lower(p_text), '[^a-z0-9]+', '-', 'g'), '-')
+  -- Accents are folded first (NFKD, then the combining marks U+0300 to U+036F are dropped), so
+  -- 'Cañada' and 'Canada' give the same slug. Keep in step with slugify() in lib/listings/slug.ts.
+  select pg_catalog.btrim(
+    pg_catalog.regexp_replace(
+      pg_catalog.lower(
+        pg_catalog.regexp_replace(pg_catalog.normalize(p_text, 'NFKD'), '[\u0300-\u036f]', '', 'g')
+      ),
+      '[^a-z0-9]+', '-', 'g'
+    ),
+    '-'
+  )
 $$;
 
 revoke execute on function listings.slugify(text) from public;

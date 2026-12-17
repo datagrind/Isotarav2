@@ -117,3 +117,14 @@ export function indexSample(): boolean {
 export function devAutoVerify(): boolean {
   return process.env.LISTINGS_DEV_AUTO_VERIFY === '1' && isLocalSupabase()
 }
+
+/**
+ * How many proxies stand between a visitor and this app and append to `X-Forwarded-For`
+ * (`LISTINGS_TRUSTED_PROXY_HOPS`, 0 to 5, default 1). See `clientAddress` in `rate-limit.ts`.
+ */
+export function trustedProxyHops(): number {
+  const raw = process.env.LISTINGS_TRUSTED_PROXY_HOPS?.trim()
+  if (!raw) return 1
+  const hops = Number(raw)
+  return Number.isInteger(hops) && hops >= 0 && hops <= 5 ? hops : 1
+}

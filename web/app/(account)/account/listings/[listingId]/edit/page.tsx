@@ -47,7 +47,7 @@ export default async function EditListingPage({ params, searchParams }: Props) {
         <Link className="btn" href={accountListingsPath}>
           <ArrowLeft aria-hidden="true" /> Your listings
         </Link>
-        <Link className="btn" href={propertyPath(listing.property)}>
+        <Link className="btn" href={propertyPath(listing.property)} prefetch={false}>
           View public page <ExternalLink aria-hidden="true" />
         </Link>
       </Header>
@@ -60,7 +60,9 @@ export default async function EditListingPage({ params, searchParams }: Props) {
               <strong>Your listing is live.</strong> Add photos below to help it stand out.
             </p>
             <p>
-              <Link href={propertyPath(listing.property)}>See it on its public page</Link>
+              <Link href={propertyPath(listing.property)} prefetch={false}>
+                See it on its public page
+              </Link>
             </p>
             <ShareButton url={shareUrl} title={listing.title} />
           </div>

@@ -79,6 +79,16 @@ export function accountHomePath(propertyId: string): string {
   return `/account/homes/${propertyId}`
 }
 
+/** False for a path whose percent-encoding is malformed (a truncated or non-UTF-8 sequence). */
+export function isDecodablePath(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Only same-site paths may be used as a post-sign-in destination. Backslashes, whitespace and
  * control characters are refused outright: browsers drop tabs and newlines from a URL and read a

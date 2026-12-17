@@ -9,6 +9,7 @@ import {
   landingPath,
   photoUrl,
   propertyPath,
+  isDecodablePath,
   safeNext,
   searchPath,
   sharePath,
@@ -89,4 +90,13 @@ test('post-sign-in destinations must be same-site paths', () => {
   assert.equal(safeNext(null), '/account')
   assert.equal(signInPath('/claim/abc'), '/sign-in?next=%2Fclaim%2Fabc')
   assert.equal(signInPath(), '/sign-in')
+})
+
+test('isDecodablePath refuses truncated and non-UTF-8 percent sequences only', () => {
+  for (const path of ['/', '/ca/citrus-heights/7421-quillfeather-way', '/l/abc%20def', '/x/caf%C3%A9', '/100%25']) {
+    assert.equal(isDecodablePath(path), true, path)
+  }
+  for (const path of ['/l/%E0%A4%A', '/l/%', '/l/%zz', '/l/%E0%A4', '/l/%FF']) {
+    assert.equal(isDecodablePath(path), false, path)
+  }
 })

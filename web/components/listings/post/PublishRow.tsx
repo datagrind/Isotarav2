@@ -1,4 +1,6 @@
 // One rental managed in Isotara, with its single publishing control. Server component.
+// The link to the public page is not prefetched: a prefetch would re-render that page at the very
+// moment a button here changes it (see lib/listings/revalidate.ts).
 import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import { publishManagedRental, unpublishManagedRental } from '@/lib/listings/actions/publish'
@@ -42,7 +44,7 @@ export function PublishRow({
         {published ? (
           <>
             {publicPath && (
-              <Link className="btn" href={publicPath}>
+              <Link className="btn" href={publicPath} prefetch={false}>
                 Published · View <ExternalLink aria-hidden="true" />
                 <span className="ls-sr-only"> public page for {street}</span>
               </Link>

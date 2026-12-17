@@ -4,7 +4,8 @@
 // after checking that the listing is public. They are returned to the caller and never logged
 // or written into a page's HTML.
 import { headers } from 'next/headers'
-import { createRateLimiter } from '../rate-limit.ts'
+import { trustedProxyHops } from '../config.ts'
+import { clientAddress, createRateLimiter } from '../rate-limit.ts'
 import { getListingByShortId } from '../queries.ts'
 import { isShortId } from '../slug.ts'
 import { createServiceClient } from '../../supabase/service.ts'
@@ -24,9 +25,9 @@ export async function revealContact(_prev: ContactState, form: FormData): Promis
   const shortId = typeof raw === 'string' ? raw.trim() : ''
   if (!isShortId(shortId)) return { ok: false, message: 'This listing could not be found.' }
 
-  const forwarded = (await headers()).get('x-forwarded-for')
-  const ip = forwarded?.split(',')[0]?.trim() || 'unknown'
-  const verdict = limiter.check(ip)
+  // Counted per visitor address as our own proxy reports it, never as the client claims it.
+  const address = clientAddress((await headers()).get('x-forwarded-for'), trustedProxyHops())
+  const verdict = limiter.check(address)
   if (!verdict.ok) {
     const minutes = Math.max(1, Math.ceil(verdict.retryAfterSeconds / 60))
     return {

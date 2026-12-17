@@ -44,7 +44,7 @@ export default async function OwnerEditorPage({ params }: Props) {
         <Link className="btn" href={accountPath}>
           <ArrowLeft aria-hidden="true" /> Your account
         </Link>
-        <Link className="btn" href={propertyPath(property)}>
+        <Link className="btn" href={propertyPath(property)} prefetch={false}>
           View public page <ExternalLink aria-hidden="true" />
         </Link>
       </Header>

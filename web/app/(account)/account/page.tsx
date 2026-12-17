@@ -67,7 +67,7 @@ export default async function AccountPage() {
                   <Link className="btn primary" href={accountHomePath(claim.property_id)}>
                     Edit details <ArrowRight aria-hidden="true" />
                   </Link>
-                  <Link className="btn" href={propertyPath(claim.property)}>
+                  <Link className="btn" href={propertyPath(claim.property)} prefetch={false}>
                     Public page
                   </Link>
                 </div>

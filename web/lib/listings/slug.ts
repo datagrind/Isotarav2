@@ -3,9 +3,18 @@
 
 import { RESERVED_ADDRESS_SLUGS } from './config.ts'
 
-/** Lower case, every run of characters outside a-z and 0-9 becomes one hyphen, hyphens trimmed from both ends. */
+/**
+ * Accents folded (NFKD, combining marks dropped: "Cañada" reads as "Canada"), lower case, every
+ * run of characters outside a-z and 0-9 becomes one hyphen, hyphens trimmed from both ends.
+ * The same rule as `listings.slugify()` in the first migration.
+ */
 export function slugify(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return text
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /** The address part of a property URL. Throws when no usable slug can be made. */

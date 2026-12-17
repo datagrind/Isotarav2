@@ -196,7 +196,10 @@ describe('rls 02: slugify', () => {
       ['7421 Quillfeather Way', '7421-quillfeather-way'],
       ["  12 O'Brien Ct. #4 ", '12-o-brien-ct-4'],
       ['88 N.W. 3rd St', '88-n-w-3rd-st'],
-      ['Ünïcode Rd', 'n-code-rd'],
+      ['Ünïcode Rd', 'unicode-rd'],
+      ['12 La Cañada Way', '12-la-canada-way'],
+      ['45 Café Straße', '45-cafe-stra-e'],
+      ['日本語 123', '123'],
       ['---', ''],
     ]
     for (const [input, expected] of cases) {

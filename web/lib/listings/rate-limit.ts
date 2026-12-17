@@ -26,3 +26,23 @@ export function createRateLimiter(options: { limit: number; windowMs: number; no
     },
   }
 }
+
+/**
+ * The address to count a visitor by, taken from the `X-Forwarded-For` header.
+ *
+ * Every proxy appends the address it received the request from. Only the LAST `trustedHops`
+ * entries were therefore written by our own infrastructure; anything to their left was sent by
+ * the client and can say whatever the client likes. With one proxy in front of the app (the
+ * default; it is what Vercel and most hosts provide) the visitor is the last entry.
+ *
+ * `trustedHops` 0 means the app is reached directly, so nothing in the header can be trusted and
+ * all visitors share one key. A header with fewer entries than `trustedHops` is treated the same.
+ */
+export function clientAddress(forwardedFor: string | null | undefined, trustedHops: number): string {
+  if (!Number.isInteger(trustedHops) || trustedHops < 1) return 'direct'
+  const entries = (forwardedFor ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  return entries.length >= trustedHops ? entries[entries.length - trustedHops]! : 'unknown'
+}
