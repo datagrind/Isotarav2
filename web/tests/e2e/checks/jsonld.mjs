@@ -13,6 +13,10 @@ export default {
       console.log(`\n  ${spec.path}`)
       const page = await ctx.cachedPage(spec.path)
       const blocks = jsonLdScripts(page.html)
+      if (blocks.length === 0 && spec.minJsonLd === 0) {
+        t.note(`${spec.path}: no JSON-LD, and this page is listed in PAGES_WITHOUT_JSON_LD`)
+        continue
+      }
       t.results_(
         checkJsonLd(blocks, {
           siteUrl: ctx.siteUrl,

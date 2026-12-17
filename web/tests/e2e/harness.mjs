@@ -220,6 +220,16 @@ export function createContext(phase, env = process.env) {
       return homes.data.filter((home) => !taken.has(home.id))
     },
 
+    /**
+     * A random sample home that is still free, from the middle of the list. The first and last homes are
+     * used by other checks; a random one keeps a stale cached page of an earlier run from being reused.
+     */
+    async pickFreeHome() {
+      const homes = await ctx.freeHomes()
+      const middle = homes.slice(2, Math.max(3, homes.length - 2))
+      return middle[Math.floor(Math.random() * middle.length)]
+    },
+
     /** Registers something to undo when the check ends (runs last-in first-out, errors ignored). */
     onCleanup(fn) {
       cleanups.push(fn)

@@ -9,7 +9,7 @@ export default {
   proves: 'with the local auto-verifier on, a new user claims a home and saves details; the editor shows the verified state and the public page shows the owner description with no service-role step',
   async run(ctx, t) {
     const stamp = randomId(6)
-    const home = (await ctx.freeHomes())[0]
+    const home = await ctx.pickFreeHome()
     const homePath = `/${home.state.toLowerCase()}/${home.city_slug}/${home.address_slug}`
     const email = `verify-auto-${stamp}@example.test`
     const description = `Verified owner description (${stamp}).`

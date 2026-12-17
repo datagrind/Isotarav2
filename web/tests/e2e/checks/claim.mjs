@@ -9,7 +9,7 @@ export default {
   proves: 'sign up, claim, save details and a photo; the pending claim stays private; only a verified claim shows on the public page; another user cannot read, edit or verify it; sign-in messages and redirects are safe',
   async run(ctx, t) {
     const stamp = randomId(6)
-    const home = (await ctx.freeHomes())[0]
+    const home = await ctx.pickFreeHome()
     if (!home) throw new Error('no unclaimed sample home is left')
     const street = home.unit ? `${home.address_line} ${home.unit}` : home.address_line
     const homePath = `/${home.state.toLowerCase()}/${home.city_slug}/${home.address_slug}`

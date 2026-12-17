@@ -27,6 +27,7 @@ export default {
           ogUrl: spec.ogUrl,
           noindex: spec.noindex,
           verificationToken: ctx.verificationToken,
+          minJsonLd: spec.minJsonLd,
           contains: spec.contains,
           notContains: secrets,
         }),

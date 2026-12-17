@@ -6,6 +6,14 @@ import { BED_BUCKETS, PAGE_SIZE, PRICE_BANDS } from '../../lib/listings/config.t
 import { formatDate, formatMoney, formatPrice, formatStreet } from '../../lib/listings/format.ts'
 import { residenceType } from '../../lib/listings/jsonld.ts'
 
+/**
+ * Every page must carry at least one JSON-LD block (F3 brief). `/post` and `/search` do not today:
+ * lib/listings/jsonld.ts has no builder for them and docs/listings/ROUTE_MAP.md lists none. They are
+ * reported as failures on purpose. If the project owner decides those two pages need no JSON-LD,
+ * list them here (['/post', '/search?kind=rent']) and the checks stop requiring it for them.
+ */
+export const PAGES_WITHOUT_JSON_LD = []
+
 const PAGE_ERROR = (result) => {
   if (result.error) throw new Error(result.error.message)
   return result.data
@@ -67,7 +75,7 @@ export async function pageSpecs(ctx) {
     PAGE_ERROR(await ctx.db.from('properties').select('*').eq('id', listing.property_id).single())
 
   const specs = []
-  const base = (spec) => ({ status: 200, noindex: false, notContains: [], jsonld: {}, ...spec })
+  const base = (spec) => ({ status: 200, noindex: false, notContains: [], jsonld: {}, minJsonLd: PAGES_WITHOUT_JSON_LD.includes(spec.path) ? 0 : 1, ...spec })
 
   // Home
   const sampleCards = [...cardText(rent1), ...cardText(sale5)]
