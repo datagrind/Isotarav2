@@ -1,1 +1,303 @@
-/* Task L2 fills this file. */
+/*
+  Isotara Listings: home, city, landing pages and search. Every class is prefixed ls-.
+  Built from the nine root tokens and the radii, shadows and type sizes the ported CSS
+  already uses (.card 16px, buttons 9px, pills 20px).
+*/
+
+/* ---------- Home: the welcome banner holds the search form ---------- */
+
+/* .welcome is a flex row; the text block is its last div. With a form inside, the block needs the
+   banner's width on a phone, and the banner grows with it. */
+.ls-hero {
+  min-height: clamp(220px, 17vw, 290px);
+}
+.ls-hero > div:last-child {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+.ls-hero-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ls-hero-search .pr-search {
+  flex: 1 1 220px;
+  max-width: 360px;
+  width: auto;
+}
+.ls-hero-search .btn {
+  min-height: 44px;
+}
+.ls-hero-search .ls-switch label {
+  min-height: 36px;
+}
+@media (max-width: 660px) {
+  .ls-hero {
+    min-height: 330px;
+  }
+  .ls-hero-search {
+    margin-top: 14px;
+  }
+  .ls-hero-search .pr-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .ls-hero-search .btn {
+    flex: 1 0 100%;
+  }
+  .ls-hero-search input {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Links to landing pages and cities ---------- */
+
+.ls-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ls-links a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.3;
+  text-decoration: none;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+body.ls-site .ls-links a {
+  color: var(--ink);
+}
+.ls-links a:hover {
+  background: var(--soft);
+  border-color: #aac0b4;
+}
+.ls-links small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 430;
+  white-space: nowrap;
+}
+@media (max-width: 660px) {
+  .ls-links a {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+.ls-city-list {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ls-city.card {
+  display: grid;
+  gap: 4px;
+  padding: 18px 20px;
+  text-decoration: none;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
+}
+.ls-city.card:hover {
+  border-color: #aac0b4;
+  box-shadow: 0 5px 18px #20432f10;
+}
+.ls-city b {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Entry points (list a home, claim a home) ---------- */
+
+.ls-entry {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ls-entry-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 10px;
+  padding: clamp(18px, 1.6vw, 30px);
+}
+.ls-entry-card > svg {
+  color: var(--green);
+}
+.ls-entry-card h3 {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.ls-entry-card .btn {
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  .ls-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- City page ---------- */
+
+/* The .stat tiles were buttons in the app; here they are static, with an inline link in the foot. */
+.ls-section .stat-grid .stat-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-weight: 600;
+}
+.ls-section > h3 {
+  margin-top: 6px;
+}
+/* Long lists below the fold are laid out only when they are near the viewport. */
+.ls-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+@media (max-width: 660px) {
+  .stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stat-grid .stat:first-child {
+    display: flex;
+  }
+  .stat:first-child .stat-value {
+    text-align: left;
+  }
+}
+
+/* ---------- Pagination ---------- */
+
+.ls-pagination ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ls-pagination a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #dfe4dc;
+  border-radius: 9px;
+  background: white;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.16s;
+}
+body.ls-site .ls-pagination a {
+  color: var(--ink);
+}
+.ls-pagination a:hover {
+  background: #f0f4ee;
+}
+.ls-pagination a[aria-current='page'] {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+body.ls-site .ls-pagination a[aria-current='page'] {
+  color: white;
+}
+.ls-pagination-gap {
+  color: var(--muted);
+  padding-inline: 4px;
+}
+@media (max-width: 660px) {
+  .ls-pagination a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ls-pagination-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Search ---------- */
+
+.ls-filters {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 2vw, 24px);
+}
+.ls-filter-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ls-filter-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.ls-filter-address {
+  grid-column: span 2;
+}
+@media (max-width: 460px) {
+  .ls-filter-address {
+    grid-column: auto;
+  }
+}
+.ls-filters .pr-search {
+  display: block;
+  width: 100%;
+}
+.ls-filters :is(input, select) {
+  min-height: 44px;
+}
+.ls-filters .actions .btn {
+  min-height: 44px;
+}
+.ls-switch label {
+  min-height: 36px;
+}
+.ls-note {
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-links a,
+  .ls-city.card,
+  .ls-pagination a {
+    transition: none;
+  }
+}
