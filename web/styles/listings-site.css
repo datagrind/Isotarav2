@@ -366,7 +366,8 @@ a.pr-tile.card:focus-visible {
   cursor: pointer;
   padding: 8px 16px;
   font-size: 14px;
-  color: var(--muted);
+  /* --ink on the #eaece7 track: 12.1:1 (the former --muted was 4.13:1). */
+  color: var(--ink);
   border-radius: 9px;
   text-decoration: none;
 }
@@ -398,7 +399,7 @@ a.pr-tile.card:focus-visible {
   margin-left: 3px;
 }
 body.ls-site .ls-switch a {
-  color: var(--muted);
+  color: var(--ink);
 }
 body.ls-site .ls-switch a[aria-current] {
   color: var(--ink);
@@ -490,5 +491,64 @@ body.ls-site .ls-switch a[aria-current] {
   }
   .ls-specimen {
     font-size: 32px;
+  }
+}
+
+/* ---------- Reduced motion without JavaScript ---------- */
+
+/* The banner pauses its own animations after hydration; this does the same when the
+   script never runs. Paused (not removed) keeps the same still frame as the script does. */
+@media (prefers-reduced-motion: reduce) {
+  body.ls-site .neighborhood *,
+  body.ls-site .neighborhood [class*='nh-'] {
+    animation-play-state: paused;
+  }
+}
+
+/* ---------- Touch targets: 44 px on coarse pointers ---------- */
+
+@media (pointer: coarse) {
+  .ls-skip {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0;
+  }
+  body.ls-site .ls-header a.brand {
+    min-height: 44px;
+  }
+  .ls-navlink,
+  body.ls-site a.ls-navlink {
+    min-height: 44px;
+  }
+  body.ls-site .btn {
+    min-height: 44px;
+  }
+  body.ls-site .ls-switch :is(button, a, label) {
+    min-height: 44px;
+  }
+  body.ls-site .ls-footer a:not(.brand) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .ls-footer li + li {
+    margin-top: 0;
+  }
+  /* The row keeps its place: the extra hit area is cancelled by the negative margin. */
+  .ls-crumbs ol {
+    margin-block: -12px;
+  }
+  .ls-crumbs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 5px;
+    margin-inline: -5px;
+  }
+  body.ls-site .nh-controls button {
+    width: 44px;
+    height: 44px;
   }
 }
