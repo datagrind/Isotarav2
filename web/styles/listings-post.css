@@ -102,6 +102,10 @@
   display: grid;
   gap: 14px;
 }
+/* The reset above would otherwise cancel the page's own spacing between sections. */
+.ls-page > * + .ls-listing-list {
+  margin-top: 20px;
+}
 .ls-listing-row {
   display: grid;
   gap: 14px;

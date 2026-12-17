@@ -2,7 +2,7 @@
 // user's own client, so row-level security decides what comes back and what is accepted. Nothing
 // here is exported as a server action (this file is not 'use server').
 
-import { LISTING_TTL_DAYS, LIMITS } from '../config.ts'
+import { LISTING_TTL_DAYS, LIMITS, MAX_USER_HOMES_PER_DAY } from '../config.ts'
 import { formatDate, formatHomeSummary, formatMoney, formatStreet } from '../format.ts'
 import { addressSlug } from '../slug.ts'
 import type { ListingsClient } from '../../supabase/service-core.ts'
@@ -113,6 +113,9 @@ export function listingErrorMessage(error: DbError, fallback: string): string {
       }
       if (error?.message?.includes('not in an active market')) {
         return 'Isotara Listings is not live in that ZIP code yet.'
+      }
+      if (error?.message?.includes('new addresses a day')) {
+        return `You have added ${MAX_USER_HOMES_PER_DAY} new addresses in the last day, the most an account can add. Try again tomorrow.`
       }
       return fallback
     default:
