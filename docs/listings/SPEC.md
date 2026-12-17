@@ -330,7 +330,7 @@ and never touches the live project. `web/README.md` lists its flags.
 | Step | What it proves |
 |---|---|
 | `typecheck` | `next typegen` and `tsc --noEmit` pass |
-| `unit` | 135 unit tests (`node --test`): slugs, landing combinations, formatters, validation, import normalisation, JSON-LD builders, sitemap chunking, URL helpers, the rate limiter, fact slots, and the harness's own checkers against deliberately broken fixtures |
+| `unit` | 130 unit tests (`node --test`): slugs, landing combinations, formatters, validation, import normalisation, JSON-LD builders, sitemap chunking, URL helpers, the rate limiter, fact slots, and the harness's own checkers against deliberately broken fixtures |
 | `stack` | A local stack starts and `db reset` applies the four migration files to a clean database |
 | `rls` | 62 database tests through the Data API as anonymous, as two users and as the service role: who can read and write what, the caps, the triggers, the views, storage |
 | `data` | The sample import loads 24 homes; a second import inserts 0; the development seed loads |
