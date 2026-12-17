@@ -1,7 +1,10 @@
 # Isotara Listings — port map
 
-Status: **PLAN.** How isotarav2's UI, components and art direction move into the Next.js app in
-`web/`. The legacy files stay where they are; `web/` holds the copies that go forward.
+Status: **Done** for Phase 1. How isotarav2's UI, components and art direction moved into the
+Next.js app in `web/`. The legacy files stay where they are, unedited; `web/` holds the copies
+that go forward. Checked after the port: `motion.css`, `shell.css`, `property.css`,
+`overview.css` and `neighborhood.css` are byte-identical to their sources, and `style.css`
+differs only by its two font `@import` lines.
 
 Verdicts:
 
@@ -25,7 +28,7 @@ Verdicts:
 | `src/rent.css` | 502 | Deferred | — | Workspace only. One pattern is lifted: the segmented control (`.rent-switch`, lines 34–50) becomes `.ls-switch` for the Rent / Buy toggle, same declarations |
 | `src/service.css` | 450 | Deferred | — | Workspace only |
 | `src/books.css` | 447 | Deferred | — | Workspace only |
-| New | — | New | `web/styles/listings-site.css`, `listings-property.css`, `listings-browse.css`, `listings-account.css`, `listings-post.css` | Only `ls-` classes, built from the nine root tokens and the ported patterns. No new colours, fonts, radii or shadows outside what the ported files already use |
+| New | — | New | `web/styles/listings-site.css`, `listings-property.css`, `listings-browse.css`, `listings-account.css`, `listings-post.css` | Only `ls-` classes, built from the nine root tokens and the ported patterns. No new colours, fonts, radii or shadows outside what the ported files already use. `.ls-switch` has a second form for a radio group inside a GET form, so the Rent / Buy toggle works without JavaScript |
 
 Load order in the root layout matches the legacy import order: `style`, `shell`, `motion`,
 `overview`, `property`, `neighborhood`, then the `listings-*` files.
@@ -45,7 +48,7 @@ Load order in the root layout matches the legacy import order: `style`, `shell`,
 | Home card — `src/Property.tsx:627-640` | Changed | `components/site/PropertyCard.tsx`, `ListingCard.tsx` | Same `.card.pr-tile` markup. A link, not a button; shows address, price, beds, baths, sq ft |
 | Property hero — `src/Property.tsx:749` | Changed | `components/listings/property/PhotoGallery.tsx` | `.pr-hero` for the lead image; scroll-snap strip for more photos |
 | Stats row — `src/Property.tsx:51-66`, `.pr-stats` | Changed | `components/listings/property/FactGrid.tsx` | Same label-over-value pattern; public-record facts replace occupancy numbers |
-| Cover picker — `src/Property.tsx:378-392`, `.pr-covers` | Changed | `components/listings/post/PhotoUploader.tsx` | Same three-column image grid; uploads real photos |
+| Cover picker — `src/Property.tsx:378-392`, `.pr-covers` | Changed | `components/listings/shared/PhotoUploader.tsx` | Same three-column image grid; uploads real photos. Shared by the owner editor and the listing form |
 | Access panel — `src/main.tsx:349-403` | Changed | `components/listings/claim/AuthPanel.tsx` | Same panel, fields and copy. Supabase Auth behind it; routes instead of `#login`/`#register`; the tenant invitation field and "Explore demo" button are dropped |
 | Toast — `src/main.tsx:677-688` | Mechanical | `components/ui/Toast.tsx` | Same markup and roles, lifted into a client component |
 | Search field — `src/Property.tsx:599-609`, `.pr-search` | Changed | `components/listings/browse/FilterBar.tsx` | Same field style inside a GET form that works without JavaScript |
@@ -53,7 +56,7 @@ Load order in the root layout matches the legacy import order: `style`, `shell`,
 | Form conventions — `label.field`, `.stack`, `.fields`, `role="alert"` errors, "Saving…" busy state — `src/Property.tsx:366-466` | As-is (pattern) | All Listings forms | Same markup conventions |
 | Favicon and theme colour — `src/index.html:6-7`, `public/mark.svg` | Mechanical | `app/icon.svg`, root layout `viewport` | Same mark, same `#153e34` |
 | Icons — `lucide-react` | As-is | Same package and version | `MapPin`, `Search`, `Plus`, `ArrowUpRight`, `Check`, `Copy`, `Download` and others already in use |
-| Workspace shell: sidebar, topbar, drawer — `src/main.tsx:453-549` | Deferred | — | The public site gets a new `SiteHeader` and `SiteFooter` made from `.brand`, `.btn` and the tokens. Account pages use the site shell |
+| Workspace shell: sidebar, topbar, drawer — `src/main.tsx:453-549` | Deferred | — | The public site gets a new `SiteHeader` and `SiteFooter` made from `.brand`, `.btn` and the tokens. Account, claim and sign-in pages use the same header and footer through `components/listings/shared/AccountShell.tsx` |
 | Search palette — `src/main.tsx:92-164` | Deferred | — | Workspace search over workspace data |
 | `Overview`, `PropertyView`, `Rent`, `Service`, `Books`, `Statement`, `Integrity` views | Deferred | — | Workspace views (decision D2) |
 | `src/ledger.ts`, `src/passport.ts`, `src/model.ts` | Deferred | — | Workspace domain. Listings has its own `lib/listings/types.ts` |
