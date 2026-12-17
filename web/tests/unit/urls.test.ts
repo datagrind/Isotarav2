@@ -80,6 +80,12 @@ test('post-sign-in destinations must be same-site paths', () => {
   assert.equal(safeNext('https://evil.test/'), '/account')
   assert.equal(safeNext('//evil.test'), '/account')
   assert.equal(safeNext('/\\evil.test'), '/account')
+  // Browsers strip tabs and newlines from URLs, which would turn these into "//evil.test".
+  assert.equal(safeNext('/\t/evil.test'), '/account')
+  assert.equal(safeNext('/\n/evil.test'), '/account')
+  assert.equal(safeNext('/\r/evil.test'), '/account')
+  assert.equal(safeNext('/ /evil.test'), '/account')
+  assert.equal(safeNext('/account/listings?notice=renewed'), '/account/listings?notice=renewed')
   assert.equal(safeNext(null), '/account')
   assert.equal(signInPath('/claim/abc'), '/sign-in?next=%2Fclaim%2Fabc')
   assert.equal(signInPath(), '/sign-in')

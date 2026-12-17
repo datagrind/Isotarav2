@@ -18,7 +18,8 @@ export function PublishRow({
 }) {
   const street = formatStreet({ address_line: rental.address_line, unit: rental.unit_label })
   const facts = [formatBeds(rental.beds), formatBaths(rental.baths), formatSqft(rental.sqft)].filter(Boolean).join(' · ')
-  const headingId = `rental-${rental.source_ref}`
+  // An id must not contain whitespace (aria-labelledby is a space-separated list).
+  const headingId = `rental-${rental.source_ref.replace(/\s+/g, '-')}`
 
   return (
     <li className="card ls-listing-row" aria-labelledby={headingId}>

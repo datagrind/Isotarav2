@@ -79,9 +79,14 @@ export function accountHomePath(propertyId: string): string {
   return `/account/homes/${propertyId}`
 }
 
-/** Only same-site paths may be used as a post-sign-in destination. */
+/**
+ * Only same-site paths may be used as a post-sign-in destination. Backslashes, whitespace and
+ * control characters are refused outright: browsers drop tabs and newlines from a URL and read a
+ * backslash as a slash, so "/\t/evil.test" would otherwise become "//evil.test".
+ */
 export function safeNext(next: string | null | undefined, fallback: string = accountPath): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return fallback
+  if (/[\\\s\u0000-\u001f\u007f]/.test(next)) return fallback
   return next
 }
 
