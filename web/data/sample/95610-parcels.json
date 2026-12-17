@@ -1,0 +1,790 @@
+{
+  "notice": "Fictional sample data for local development. Not real homes, not real sales.",
+  "zip": "95610",
+  "parcels": [
+    {
+      "sourceRef": "sample-0001",
+      "apn": "999-0010-001-0000",
+      "addressLine": "7421 Quillfeather Way",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1480,
+      "lotSqft": 6100,
+      "yearBuilt": 1978,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2003-06-12",
+          "priceCents": 31200000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2016-09-02",
+          "priceCents": 38950000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2022-04-21",
+          "priceCents": 54500000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0002",
+      "apn": "999-0020-001-0000",
+      "addressLine": "7429 Quillfeather Way",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 4,
+      "baths": 2.5,
+      "sqft": 2260,
+      "lotSqft": 7200,
+      "yearBuilt": 1994,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "1998-11-05",
+          "priceCents": 20500000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2011-03-18",
+          "priceCents": 33400000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0003",
+      "apn": "999-0030-001-0000",
+      "addressLine": "7438 Quillfeather Way",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 2,
+      "baths": 1,
+      "sqft": 1020,
+      "lotSqft": 5400,
+      "yearBuilt": 1962,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2007-08-30",
+          "priceCents": 27600000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2024-02-09",
+          "priceCents": 43100000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0004",
+      "apn": "999-0040-001-0000",
+      "addressLine": "7502 Lanternmoss Court",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1610,
+      "lotSqft": 5800,
+      "yearBuilt": 1985,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2001-05-17",
+          "priceCents": 22100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2013-10-24",
+          "priceCents": 30150000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2021-07-13",
+          "priceCents": 49800000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0005",
+      "apn": "999-0050-001-0000",
+      "addressLine": "7510 Lanternmoss Court",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 5,
+      "baths": 3,
+      "sqft": 2890,
+      "lotSqft": 9100,
+      "yearBuilt": 2006,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2006-12-01",
+          "priceCents": 51200000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2019-05-28",
+          "priceCents": 65500000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0006",
+      "apn": "999-0060-001-0000",
+      "addressLine": "7518 Lanternmoss Court",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "townhouse",
+      "beds": 2,
+      "baths": 1.5,
+      "sqft": 1190,
+      "lotSqft": 2400,
+      "yearBuilt": 1999,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2004-03-22",
+          "priceCents": 23800000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2012-06-06",
+          "priceCents": 18900000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2023-11-15",
+          "priceCents": 36700000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0007",
+      "apn": "999-0070-001-0000",
+      "addressLine": "7633 Thistledown Loop",
+      "unit": "Unit A",
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "condo",
+      "beds": 2,
+      "baths": 2,
+      "sqft": 1010,
+      "lotSqft": null,
+      "yearBuilt": 1988,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2000-09-14",
+          "priceCents": 13400000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2015-04-03",
+          "priceCents": 17650000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0008",
+      "apn": "999-0080-001-0000",
+      "addressLine": "7633 Thistledown Loop",
+      "unit": "Unit B",
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "condo",
+      "beds": 1,
+      "baths": 1,
+      "sqft": 780,
+      "lotSqft": null,
+      "yearBuilt": 1988,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2009-01-26",
+          "priceCents": 9850000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2018-08-17",
+          "priceCents": 15900000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2024-06-04",
+          "priceCents": 21200000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0009",
+      "apn": "999-0090-001-0000",
+      "addressLine": "7641 Thistledown Loop",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": null,
+      "sqft": 1390,
+      "lotSqft": 6300,
+      "yearBuilt": 1971,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "1999-07-09",
+          "priceCents": 14800000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2010-02-11",
+          "priceCents": 24700000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0010",
+      "apn": "999-0100-001-0000",
+      "addressLine": "7716 Emberglass Lane",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 4,
+      "baths": 3,
+      "sqft": 2430,
+      "lotSqft": 8200,
+      "yearBuilt": 2002,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2002-10-28",
+          "priceCents": 34200000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2014-01-30",
+          "priceCents": 44700000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2020-09-18",
+          "priceCents": 57900000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0011",
+      "apn": "999-0110-001-0000",
+      "addressLine": "7724 Emberglass Lane",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1555,
+      "lotSqft": 6000,
+      "yearBuilt": 1989,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2005-04-14",
+          "priceCents": 29700000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2017-12-07",
+          "priceCents": 40500000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0012",
+      "apn": "999-0120-001-0000",
+      "addressLine": "7731 Emberglass Lane",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "manufactured",
+      "beds": 2,
+      "baths": 2,
+      "sqft": 1120,
+      "lotSqft": 4800,
+      "yearBuilt": 1983,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2008-05-23",
+          "priceCents": null,
+          "docType": "Non-disclosed transfer"
+        },
+        {
+          "saleDate": "2021-03-09",
+          "priceCents": 16800000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0013",
+      "apn": "999-0130-001-0000",
+      "addressLine": "7845 Marrowfield Drive",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1725,
+      "lotSqft": 7000,
+      "yearBuilt": 1976,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "1998-02-19",
+          "priceCents": 17100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2009-11-12",
+          "priceCents": 28900000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2023-05-02",
+          "priceCents": 51200000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0014",
+      "apn": "999-0140-001-0000",
+      "addressLine": "7853 Marrowfield Drive",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 4,
+      "baths": 2,
+      "sqft": 1980,
+      "lotSqft": 7600,
+      "yearBuilt": null,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2012-07-25",
+          "priceCents": 31800000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0015",
+      "apn": "999-0150-001-0000",
+      "addressLine": "7860 Marrowfield Drive",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "multi_family",
+      "beds": 5,
+      "baths": 4,
+      "sqft": 2840,
+      "lotSqft": 8900,
+      "yearBuilt": 1968,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2004-01-08",
+          "priceCents": 41000000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2018-10-19",
+          "priceCents": 61500000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0016",
+      "apn": "999-0160-001-0000",
+      "addressLine": "7912 Pebblewick Street",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 2,
+      "baths": 1,
+      "sqft": 960,
+      "lotSqft": 5200,
+      "yearBuilt": 1957,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2002-03-27",
+          "priceCents": 16400000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2015-06-15",
+          "priceCents": 22900000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2022-10-26",
+          "priceCents": 38800000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0017",
+      "apn": "999-0170-001-0000",
+      "addressLine": "7920 Pebblewick Street",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1340,
+      "lotSqft": 5900,
+      "yearBuilt": 1969,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2000-12-04",
+          "priceCents": 17950000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2013-08-09",
+          "priceCents": 26200000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0018",
+      "apn": "999-0180-001-0000",
+      "addressLine": "7927 Pebblewick Street",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "townhouse",
+      "beds": 3,
+      "baths": 2.5,
+      "sqft": 1450,
+      "lotSqft": 2900,
+      "yearBuilt": 2008,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2008-09-16",
+          "priceCents": 32900000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2019-03-21",
+          "priceCents": 42100000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0019",
+      "apn": "999-0190-001-0000",
+      "addressLine": "8034 Hollowbrook Circle",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 4,
+      "baths": 2.5,
+      "sqft": 2105,
+      "lotSqft": 7900,
+      "yearBuilt": 1997,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "1999-05-13",
+          "priceCents": 23600000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2008-02-28",
+          "priceCents": 44100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2024-08-14",
+          "priceCents": 61000000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0020",
+      "apn": "999-0200-001-0000",
+      "addressLine": "8042 Hollowbrook Circle",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1580,
+      "lotSqft": 6200,
+      "yearBuilt": 1980,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2006-06-02",
+          "priceCents": 33800000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2016-11-22",
+          "priceCents": 37600000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0021",
+      "apn": "999-0210-001-0000",
+      "addressLine": "8051 Hollowbrook Circle",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "condo",
+      "beds": 0,
+      "baths": 1,
+      "sqft": 480,
+      "lotSqft": null,
+      "yearBuilt": 1991,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2011-04-12",
+          "priceCents": 7100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2020-02-06",
+          "priceCents": 11850000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0022",
+      "apn": "999-0220-001-0000",
+      "addressLine": "8167 Gildenwren Avenue",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 2,
+      "baths": 1.5,
+      "sqft": 1180,
+      "lotSqft": 5600,
+      "yearBuilt": 1955,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2003-08-21",
+          "priceCents": 20300000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2017-05-16",
+          "priceCents": 30100000,
+          "docType": "Grant deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0023",
+      "apn": "999-0230-001-0000",
+      "addressLine": "8175 Gildenwren Avenue",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 5,
+      "baths": 3.5,
+      "sqft": 2760,
+      "lotSqft": 10400,
+      "yearBuilt": 2004,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2004-11-10",
+          "priceCents": 48800000,
+          "docType": "Warranty deed"
+        },
+        {
+          "saleDate": "2012-09-04",
+          "priceCents": 53100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2022-12-13",
+          "priceCents": 74200000,
+          "docType": "Warranty deed"
+        }
+      ]
+    },
+    {
+      "sourceRef": "sample-0024",
+      "apn": "999-0240-001-0000",
+      "addressLine": "8188 Gildenwren Avenue",
+      "unit": null,
+      "city": "Citrus Heights",
+      "state": "CA",
+      "zip": "95610",
+      "county": "Sacramento",
+      "propertyType": "single_family",
+      "beds": 3,
+      "baths": 2,
+      "sqft": 1500,
+      "lotSqft": 6400,
+      "yearBuilt": 1973,
+      "lat": null,
+      "lng": null,
+      "sourceUpdatedAt": "2026-12-01T00:00:00Z",
+      "sales": [
+        {
+          "saleDate": "2010-03-05",
+          "priceCents": 25100000,
+          "docType": "Grant deed"
+        },
+        {
+          "saleDate": "2024-01-17",
+          "priceCents": 46300000,
+          "docType": "Grant deed"
+        }
+      ]
+    }
+  ]
+}
