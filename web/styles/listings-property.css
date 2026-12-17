@@ -1,1 +1,247 @@
-/* Task L1 fills this file. */
+/* Isotara Listings: the property page and the share page. New classes are ls- prefixed and use
+   only the root tokens and the radii, shadows and type sizes of the ported files. */
+
+.ls-block {
+  display: grid;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 24px);
+  min-width: 0;
+}
+.ls-block > * {
+  margin: 0;
+  min-width: 0;
+}
+
+/* ---------- Gallery ---------- */
+
+.ls-gallery {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+.ls-hero-box {
+  position: relative;
+}
+/* next/image writes width and height attributes; the box is sized by aspect-ratio. */
+.pr-hero.ls-hero {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  max-height: min(520px, 62vh);
+  border-radius: 12px;
+}
+.ls-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+.ls-strip li {
+  flex: 0 0 min(280px, 70%);
+  scroll-snap-align: start;
+}
+.ls-strip img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.ls-strip:focus-visible,
+.ls-table-wrap:focus-visible {
+  outline: 2px solid #679f84;
+  outline-offset: 2px;
+}
+
+/* ---------- Listing panel ---------- */
+
+.ls-price-lg {
+  font-size: 30px;
+  letter-spacing: -0.04em;
+}
+.ls-listing-summary {
+  font-weight: 600;
+}
+.ls-listing-title {
+  font: 520 22px/1.25 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.ls-prose {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-width: 68ch;
+}
+.ls-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.ls-contact-form,
+.ls-contact {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+.ls-contact a,
+.ls-share-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.ls-share {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ls-share-url {
+  font-size: 13px;
+  align-items: flex-start;
+  padding-block: 6px;
+  min-height: 0;
+}
+.ls-share-url svg {
+  flex: none;
+  margin-top: 3px;
+}
+@media (max-width: 660px) {
+  .ls-actions .btn,
+  .ls-contact-form .btn {
+    min-height: 44px;
+  }
+}
+
+/* ---------- Home facts ---------- */
+
+.ls-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: 16px 20px;
+  margin: 0;
+}
+.ls-facts div {
+  min-width: 0;
+}
+.ls-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ls-facts dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.ls-facts dd.muted {
+  font-weight: 400;
+}
+.ls-source {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+/* ---------- Sale history ---------- */
+
+.ls-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ls-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.ls-table th,
+.ls-table td {
+  padding: 12px 16px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.ls-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ls-table tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .ls-table th,
+  .ls-table td {
+    padding: 10px 10px;
+  }
+}
+
+/* ---------- Owner details, slots, claim ---------- */
+
+.ls-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ls-features li {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 13px;
+}
+.ls-slots {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ls-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ls-slot-head h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.ls-claim {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 24px;
+}
+.ls-claim h2 {
+  font: 520 22px/1.25 var(--display);
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+@media (max-width: 560px) {
+  .ls-claim {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ls-claim .btn {
+    justify-self: start;
+    min-height: 44px;
+  }
+}
