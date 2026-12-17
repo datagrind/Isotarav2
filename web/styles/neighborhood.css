@@ -1,0 +1,115 @@
+.welcome:has(.neighborhood)::before { content:none }
+.neighborhood {
+  position:absolute;
+  inset:0 0 0 auto;
+  height:100%;
+  width:64%;
+  z-index:-1;
+  pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 31%);
+}
+.welcome:has(.neighborhood),
+.welcome:has(.neighborhood) :is(.date,p),
+.neighborhood .nh-day, .neighborhood .nh-dusk {
+  transition:background-color .85s, color .65s, opacity 1s;
+}
+.welcome:has(.neighborhood[data-evening=true]) {
+  background-color:#202d4d;
+  color:#fff6df;
+}
+.welcome:has(.neighborhood[data-evening=true]) :is(.date,p) {color:#e0e3fc}
+.neighborhood[data-evening=true] .nh-day,
+.neighborhood[data-evening=false] :is(.nh-dusk,.nh-room) {opacity:0}
+.neighborhood .nh-room {transition:opacity .45s}
+.nh-controls {
+  display:flex;
+  position:absolute;
+  top:12px;
+  right:12px;
+  padding:2px;
+  border:1px solid #ffffff80;
+  background:#fffbeaeb;
+  backdrop-filter:blur(9px);
+  border-radius:30px;
+  box-shadow:0 2px 9px #19201e33;
+  color:#254636;
+}
+.nh-controls button {
+  display:grid;
+  place-items:center;
+  width:30px;
+  height:30px;
+  border-radius:50%;
+}
+.nh-controls button:hover {background:#13402315}
+.neighborhood[data-evening=true]+.nh-controls {
+  background:#16213cda;
+  color:#fff0c4;
+  border-color:#ffffff4d;
+}
+.neighborhood[data-evening=true]+.nh-controls button:hover {background:#ffffff26}
+.nh-haze {animation:nh-pulse 4s ease-in-out infinite alternate;transform-origin:center;transform-box:fill-box}
+.nh-star {animation:nh-sparkle 2.2s ease-in-out infinite alternate}
+.nh-fall {animation:nh-breeze linear infinite}
+.nh-leaf {animation:nh-turn 2.7s ease-in-out infinite alternate}
+.nh-fly {animation:nh-glide ease-in-out infinite}
+.neighborhood[data-paused=true] *,
+.neighborhood[data-evening=false] .nh-dusk *,
+.neighborhood[data-evening=true] .nh-day * {animation-play-state:paused}
+@keyframes nh-pulse {
+  from {opacity:.64;transform:scale(.8)}
+  to {opacity:1;transform:scale(1.18)}
+}
+@keyframes nh-sparkle {to {opacity:.25}}
+@keyframes nh-breeze {
+  0% {transform:translate(0,0);opacity:0}
+  15% {transform:translate(-34px,38px);opacity:1}
+  37% {transform:translate(-10px,103px)}
+  63% {transform:translate(-68px,154px)}
+  78% {transform:translate(-56px,202px);opacity:.93}
+  100% {transform:translate(-120px,257px);opacity:0}
+}
+@keyframes nh-turn {
+  from {transform:rotate(-40deg) scaleY(.85)}
+  48% {transform:rotate(25deg) scaleY(.13)}
+  to {transform:rotate(148deg) scaleY(-1)}
+}
+@keyframes nh-glide {
+  0%,100% {transform:translate(0,0);opacity:.12}
+  29% {transform:translate(18px,-23px);opacity:1}
+  54% {transform:translate(7px,-41px);opacity:.15}
+  79% {transform:translate(-19px,-13px);opacity:.92}
+}
+@media (max-width:1150px) {.neighborhood {width:61%}}
+@media (max-width:780px) {.neighborhood {width:57%}}
+@media (max-width:660px) {
+  .neighborhood {
+    inset:auto 0 0;
+    width:100%;
+    height:59%;
+    mask-image:linear-gradient(180deg,transparent,#000 17%);
+  }
+  .nh-controls {top:auto;bottom:9px;right:9px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .welcome:has(.neighborhood),.welcome .neighborhood *, .welcome:has(.neighborhood) :is(.date,p) {transition:none!important}
+}
+.nh-butterfly {animation:nh-flutter 13s ease-in-out infinite}
+.nh-day > g:nth-child(3) .nh-butterfly {animation-duration:16s;animation-delay:-6s}
+.nh-wing {animation:nh-beat .25s ease-in-out infinite alternate}
+@keyframes nh-beat {
+  from {transform:scaleX(.15) skewY(28deg)}
+  to {transform:scaleX(1)}
+}
+@keyframes nh-flutter {
+  0%,100% {transform:translate(0,0) rotate(25deg)}
+  17% {transform:translate(50px,-50px) rotate(38deg)}
+  31% {transform:translate(128px,-33px) rotate(16deg)}
+  51% {transform:translate(167px,-76px) rotate(-33deg)}
+  70% {transform:translate(98px,-77px) rotate(-10deg)}
+  88% {transform:translate(43px,-42px) rotate(-38deg)}
+}
+@media(max-width:660px) {
+  .overview .welcome:has(.neighborhood) {padding-bottom:140px}
+  .neighborhood {height:140px;mask-image:linear-gradient(180deg,transparent,#000 10%)}
+}
