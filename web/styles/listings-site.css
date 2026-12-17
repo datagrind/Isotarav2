@@ -355,7 +355,7 @@ a.pr-tile.card:focus-visible {
   border-radius: 12px;
   gap: 0;
 }
-.ls-switch :is(button, a) {
+.ls-switch :is(button, a, label) {
   display: inline-flex;
   align-items: center;
   border: 0;
@@ -371,10 +371,26 @@ a.pr-tile.card:focus-visible {
   text-decoration: none;
 }
 .ls-switch :is(button, a)[aria-pressed='true'],
-.ls-switch :is(button, a)[aria-current] {
+.ls-switch :is(button, a)[aria-current],
+.ls-switch label:has(input:checked) {
   background: white;
   color: var(--ink);
   box-shadow: 0 1px 3px #25433817;
+}
+/* Radio variant, for GET forms that work without JavaScript:
+   <label><input type="radio" name="kind" value="rent" /> Rent</label> */
+.ls-switch label {
+  position: relative;
+}
+.ls-switch label input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ls-switch label:has(input:focus-visible) {
+  outline: 2px solid #679f84;
 }
 .ls-switch b {
   font-size: 12px;
