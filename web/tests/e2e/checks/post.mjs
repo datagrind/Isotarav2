@@ -76,6 +76,10 @@ export default {
 
     await t.step('a valid rental at a new address', async () => {
       const before = await countRows('properties')
+      // Read the sitemaps first, so a cached copy from before the post exists.
+      const indexBefore = await ctx.fetchPage('/sitemap.xml')
+      const fileBefore = await ctx.fetchPage('/sitemaps/listings-1.xml')
+      t.check('before the post no sitemap lists the address', indexBefore.status === 200 && !fileBefore.html.includes(publicPath), `index ${indexBefore.status}, file ${fileBefore.status}`)
       await page.getByLabel('ZIP code').fill('95610')
       await page.getByLabel('Bathrooms').fill('2')
       await page.getByLabel('Living area (sq ft)').fill('1,400')
@@ -113,6 +117,10 @@ export default {
       t.check('/search lists it', search.html.includes(street))
       const view = await ctx.dataApi(`sitemap_properties?address_slug=eq.${slug}&select=address_slug,has_listing,is_sample`)
       t.check('while the listing is public the home has a row in sitemap_properties (publishable key)', view.body?.length === 1 && view.body[0].has_listing === true && view.body[0].is_sample === false, JSON.stringify(view))
+      const index = await ctx.fetchPage('/sitemap.xml')
+      const file = await ctx.fetchPage('/sitemaps/listings-1.xml')
+      t.check('right after the post the sitemap index lists listings-1.xml', index.status === 200 && index.html.includes(`${ctx.siteUrl}/sitemaps/listings-1.xml`), `status ${index.status}`)
+      t.check('right after the post that file lists the new home', file.status === 200 && file.html.includes(`<loc>${ctx.siteUrl}${publicPath}</loc>`), `status ${file.status}`)
       await page.goto(`${ctx.base}${publicPath}`)
       await page.getByRole('button', { name: 'Show contact' }).click()
       await page.getByText('Poster Tester').waitFor()
@@ -194,6 +202,8 @@ export default {
       t.check("the home is absent from the city page's directory of homes", !city.html.includes(street) && !city.html.includes(slug), 'found on the city page')
       const view = await ctx.dataApi(`sitemap_properties?address_slug=eq.${slug}&select=address_slug`)
       t.check('the home has no row in sitemap_properties (publishable key)', view.status === 200 && view.body.length === 0, JSON.stringify(view))
+      const file = await ctx.fetchPage('/sitemaps/listings-1.xml')
+      t.check('right after the close the sitemap no longer lists the home', [200, 404].includes(file.status) && !file.html.includes(publicPath), `status ${file.status}`)
     })
 
     await t.step('edit saves', async () => {

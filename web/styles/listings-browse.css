@@ -38,6 +38,11 @@
   .ls-hero {
     min-height: 330px;
   }
+  /* The banner's light and motion buttons sit in its bottom right corner on a phone. Room below
+     the search form keeps them off the Search button (the legacy banner reserves a strip too). */
+  .ls-hero:has(.nh-controls) {
+    padding-bottom: 68px;
+  }
   .ls-hero-search {
     margin-top: 14px;
   }
@@ -305,7 +310,7 @@ body.ls-site .ls-pagination a[aria-current='page'] {
 /* A link that stands alone in its block (a stat card's footer, "All homes in ...") is a touch target. */
 @media (pointer: coarse) {
   .ls-section .stat-grid .stat-foot a,
-  .ls-section > p > a:only-child {
+  .ls-all-homes a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

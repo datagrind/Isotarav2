@@ -134,7 +134,8 @@ Triggers: `a_listings_normalize` (publish time and the 60-day clamp, for user ro
 ### 1.6 `listings.listing_contacts` — private contact details
 
 `listing_id` uuid pk references `listings` on delete cascade; `name` text not null (1–100);
-`email` text null; `phone` text null; check that at least one of `email`, `phone` is set.
+`email` text null (up to 254 characters); `phone` text null (up to 30); check that at least one
+of `email`, `phone` is set.
 Anonymous users have no access. The "Show contact" action reads it with the service role.
 
 ### 1.7 `listings.listing_photos`
@@ -242,7 +243,7 @@ are no default privileges on the schema, so a new table is closed until it is gr
 | `properties` | select | select; insert where `source = 'user'` (the trigger overwrites every derived column). No update or delete |
 | `property_sales` | select | select |
 | `import_runs` | none | none |
-| `listings` | select public rows, all columns except `posted_by` and `source_ref` | select public rows and own rows; insert where `posted_by = auth.uid()`, the home is in an active market, and either `source = 'user'` or the Isotara rule in 1.10 holds; update own (`kind`, price, beds, baths, sq ft, unit label, title, description, `available_on`, `status`, `expires_at`); delete own |
+| `listings` | select public rows, all columns except `posted_by` and `source_ref` | select public rows and own rows, all columns (see "Known exposure" below); insert where `posted_by = auth.uid()`, the home is in an active market, and either `source = 'user'` or the Isotara rule in 1.10 holds; update own (`kind`, price, beds, baths, sq ft, unit label, title, description, `available_on`, `status`, `expires_at`); delete own |
 | `listing_contacts` | none | select, insert, update where the listing is own. No delete (it goes with the listing) |
 | `listing_photos` | select where the parent listing is public, or the parent claim's details are `visible` | same, plus own rows; insert and delete where `uploaded_by = auth.uid()`, the parent is own and the path is under the user's folder; update `alt` and `sort` on own |
 | `owner_claims` | none | select own; insert where `user_id = auth.uid()`, `status = 'pending'`, `method = 'postcard'`, `verified_at is null`. No update or delete |
@@ -255,14 +256,20 @@ definer` functions with an empty `search_path`, with `execute` revoked from `pub
 only to the roles that need them: `property_in_active_market(property_id)`,
 `listing_is_public(listing_id)`, `listing_is_own(listing_id)`, `claim_is_own(claim_id)`,
 `claim_details_visible(claim_id)`, `owns_managed_rental(source_ref, property_id)`. Plain
-functions: `slugify(text)` (the same slug rule as `lib/listings/slug.ts`; both are tested against the same documented cases),
+functions: `slugify(text)` (the same slug rule as `lib/listings/slug.ts`; both are tested against the same documented cases:
+accents are folded with NFKD and the combining marks dropped, so "Cañada" gives `canada`; then lower case, and every run of
+characters outside `a-z0-9` becomes one hyphen; letters with no ASCII base, such as "ß" or CJK, are dropped),
 `valid_features(text[])`, `set_updated_at()`.
 
 Error codes the app maps to messages: `42501` not allowed (RLS or missing grant), `23505` already
 exists, `23514` a check or a cap, `23503` a missing parent row.
 
 Known exposure, accepted for Phase 1: `properties.created_by` and `listing_photos.uploaded_by`
-are readable by anonymous users. They are user ids, not names or emails.
+are readable by anonymous users. They are user ids, not names or emails. A signed-in user can
+also read `posted_by` (a user id) and `source_ref` (the Isotara rental id) of every public
+listing: the `authenticated` role holds `select` on all columns of `listings`, because a poster
+needs them for their own rows and a column grant cannot depend on the row. Anonymous visitors
+cannot read either column.
 
 ## 4. Migration files (written; not applied to the live project)
 

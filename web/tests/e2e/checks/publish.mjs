@@ -1,5 +1,6 @@
 // publish: one-action publishing of rentals already managed in Isotara.
-import { SCREENS } from '../harness.mjs'
+import { SECOND_PASS_MS } from '../../../lib/listings/revalidate.ts'
+import { SCREENS, holdTableLock } from '../harness.mjs'
 
 export default {
   name: 'publish',
@@ -28,6 +29,10 @@ export default {
     const { page } = owner
     const row = (street) => page.locator('li.ls-listing-row', { has: page.getByRole('heading', { name: street }) })
     let captured = null
+    const prefetches = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/1-demo-lane-a')) prefetches.push(`${request.method()} ${request.url()}`)
+    })
     let firstId
     let shortId
     const publicPage = () => ctx.fetchPage('/ca/citrus-heights/1-demo-lane-a')
@@ -92,6 +97,41 @@ export default {
       t.check('publish again re-activates the same row (same id)', listingsFor(refs[0]) === 1 && ctx.sql(`select id||'|'||status from listings.listings where source_ref='${refs[0]}'`) === `${firstId}|active`)
       await row('1 Demo Lane A').getByRole('button', { name: 'Unpublish' }).click()
       await page.getByText('Unpublished.').waitFor()
+    })
+
+    // Next.js stamps a cached page when it is stored, so a page whose regeneration is running
+    // while the listing is closed is stored afterwards with the old state and counts as fresh.
+    // The second refresh pass (lib/listings/revalidate.ts) has to expire it. The step makes that
+    // happen on purpose: it holds back one of the page's reads (the sale history) with a table
+    // lock, so the regeneration has read the listing and is still running during the unpublish.
+    await t.step('unpublish while the public page is being regenerated', async () => {
+      const text = '2 bedroom rental at 1 Demo Lane A'
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      await row('1 Demo Lane A').getByRole('button', { name: /^Publish/ }).click()
+      await page.getByText('Published. Your rental is public now.').waitFor()
+      t.check('published once more: the public page shows the listing', (await publicPage()).html.includes(text))
+      t.check('the account page does not prefetch the public page', (await row('1 Demo Lane A').getByRole('link', { name: /Published · View/ }).count()) === 1 && prefetches.length === 0, prefetches.join(' | '))
+      // Replaying the publish expires the cached page without anybody reading it. Then wait until
+      // every second pass scheduled so far has run, so that only the unpublish's own pass is left.
+      await owner.context.request.post(captured.url, { headers: replayHeaders(), data: captured.body, maxRedirects: 0 }).catch(() => {})
+      await wait(SECOND_PASS_MS + 700)
+      await page.goto(`${ctx.base}/account/isotara`)
+
+      const lock = holdTableLock(ctx.dbUrl, 'listings.property_sales')
+      ctx.onCleanup(() => lock.release())
+      await lock.ready
+      const during = publicPage() // starts the regeneration; it reads the listing, then waits for the lock
+      await wait(400)
+      await row('1 Demo Lane A').getByRole('button', { name: 'Unpublish' }).click()
+      await page.getByText('Unpublished.').waitFor()
+      const closedAt = Date.now()
+      t.check('the listing is closed in the database', ctx.sql(`select status from listings.listings where source_ref='${refs[0]}'`) === 'closed')
+      await lock.release()
+      await during
+      t.check('the race is reproduced: the copy stored during the unpublish still shows the listing', (await publicPage()).html.includes(text))
+      await wait(Math.max(0, closedAt + SECOND_PASS_MS + 1500 - Date.now()))
+      t.check('the second refresh pass expires that copy: the closed listing is gone from the public page', !(await publicPage()).html.includes(text))
+      t.check('and it stays gone', !(await publicPage()).html.includes(text))
     })
 
     await t.step('another user', async () => {

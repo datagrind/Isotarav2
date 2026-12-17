@@ -4,10 +4,13 @@ Status: **Built** on branch `feat/isotara-listings`. All paths are under `web/ap
 lowercase; an upper-case state or city segment is a 404. `{state}` is the two-letter code in
 lowercase (`ca`), `{city}` is the city slug (`citrus-heights`).
 
-Rendering: **Static** = statically generated, revalidated every hour and on demand after writes.
-**Request** = server-rendered per request. Every route is server-rendered; none depends on
-client JavaScript to show its content. The "Task" column names the work package that built the
-route (see `SPEC.md` section 9).
+Rendering: **Static** = statically generated, revalidated every hour and on demand after writes
+(twice: at once and about four seconds later, see section 5). **Request** = server-rendered per
+request. Every route is server-rendered; none depends on client JavaScript to show its content,
+and "Show contact", search, sign-in, claiming and posting work with JavaScript off. Two things
+need JavaScript: adding or removing photos, and the header's switch from "Sign in" to "Account"
+after sign-in (the public header is static). The "Task" column names the work package that built
+the route (see `SPEC.md` section 9).
 
 ## 1. Public, indexable
 
@@ -48,9 +51,11 @@ Property pages that are public but `noindex,follow`: sample homes (unless
 | `/claim/{propertyId}` | `claim/[propertyId]/page.tsx` | Request | Explains the claim and what verification will be. Signed out: sign-up or sign-in, then returns here. Signed in: confirm button creates the claim and opens the editor | L3a |
 | `/styleguide` | `(site)/styleguide/page.tsx` | Static | Every ported pattern on one page, for design review. `noindex,nofollow`, disallowed in robots.txt, not linked from the site | F1 |
 
-`proxy.ts` (the Next.js 16 name for middleware) refreshes the Supabase session cookie and matches
-only `/account/*`, `/claim/*`, `/sign-in`, `/sign-up` and `/auth/*`. Public pages never pass
-through it.
+`proxy.ts` (the Next.js 16 name for middleware) refreshes the Supabase session cookie for
+`/account/*`, `/claim/*`, `/sign-in`, `/sign-up` and `/auth/*`. It also matches any path that
+contains a percent sign and answers `400` when that path cannot be decoded (for example
+`/l/%E0%A4%A`), which Next.js would otherwise answer with a bare `500`. No URL of the site
+contains a percent sign, so ordinary public pages never pass through it.
 
 ## 3. Signed-in account (not indexable, all Request)
 
@@ -82,6 +87,11 @@ no sitemap unless `LISTINGS_INDEX_SAMPLE=1`; with only the sample data loaded, t
 `static.xml` and `landing.xml`. User-added homes with no public listing are in no sitemap. Share
 URLs (`/l/…`), search and account pages are never listed.
 
+The index and the files are cached for an hour and refreshed by every write (section 5), so a
+home appears in `listings-{n}.xml` as soon as its listing is posted and leaves it when the
+listing is paused, closed or expired by an action. A listing that simply runs out (its
+`expires_at` passes with no action) leaves at the next hourly refresh.
+
 Google Search Console: the root layout emits the verification meta tag when
 `GOOGLE_SITE_VERIFICATION` is set.
 
@@ -91,7 +101,7 @@ Google Search Console: the root layout emits the verification meta tag when
 |---|---|---|---|
 | `signUp`, `signIn`, `signOut` | `lib/listings/actions/auth.ts` | Supabase Auth | L3a |
 | `createClaim`, `saveOwnerDetails` | `lib/listings/actions/claims.ts` | Creates a pending claim and calls the `OwnershipVerifier`; saves owner details | L3a |
-| `revealContact` | `lib/listings/actions/contact.ts` | Returns a public listing's contact; 10 requests per 10 minutes per client address | L1 |
+| `revealContact` | `lib/listings/actions/contact.ts` | Returns a public listing's contact; 10 requests per 10 minutes per visitor address, taken from the entry of `X-Forwarded-For` that our own proxy wrote (`LISTINGS_TRUSTED_PROXY_HOPS`, default 1), never from what the client sends. In memory, per process | L1 |
 | `createListing`, `updateListing`, `setListingStatus`, `renewListing` | `lib/listings/actions/listings.ts` | Posting and upkeep. `createListing` finds the home by its address slug or creates it, inserts the listing and its contact row. Resuming an expired listing gives it a fresh 60 days. The small buttons (renew, pause, close) are plain POST forms that redirect back with a fixed `?notice=` or `?error=` code | L3b |
 | `recordPhotos`, `removePhoto`, `updatePhotoAlt` | `lib/listings/actions/photos.ts` | Photo rows for objects the browser uploaded, for a listing or a claim | L3a |
 | `publishManagedRental`, `unpublishManagedRental` | `lib/listings/actions/publish.ts` | The one-action Isotara auto-publish. Publish finds or creates the home at the rental's address and creates one rental listing for that `source_ref` (title, description and facts come only from the rental record; the contact is the account's name and email). Publishing again re-activates the same row and refreshes its facts; unpublish closes it | L3b |
@@ -99,4 +109,8 @@ Google Search Console: the root layout emits the verification meta tag when
 Every action runs as the signed-in user through the user's own Supabase client, so the database
 rules in `DATA_MODEL.md` decide what is allowed; the actions validate input for good messages and
 turn database refusals into plain sentences. Every write action revalidates the affected
-property, share, city, landing and home paths.
+property, share, city, landing and home paths, the sitemap index and the sitemap files
+(`revalidateHome` in `lib/listings/revalidate.ts`). It does so at once and again about four
+seconds later: a page that was being regenerated at the moment of the write is stored afterwards
+with the old state, and the second pass expires that copy. Such a page can show the earlier state
+for those few seconds. The account pages do not prefetch public pages.

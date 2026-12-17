@@ -28,7 +28,7 @@ Verdicts:
 | `src/rent.css` | 502 | Deferred | — | Workspace only. One pattern is lifted: the segmented control (`.rent-switch`, lines 34–50) becomes `.ls-switch` for the Rent / Buy toggle, same declarations |
 | `src/service.css` | 450 | Deferred | — | Workspace only |
 | `src/books.css` | 447 | Deferred | — | Workspace only |
-| New | — | New | `web/styles/listings-site.css`, `listings-property.css`, `listings-browse.css`, `listings-account.css`, `listings-post.css` | Only `ls-` classes, built from the nine root tokens and the ported patterns. No new colours, fonts, radii or shadows outside what the ported files already use. `.ls-switch` has a second form for a radio group inside a GET form, so the Rent / Buy toggle works without JavaScript |
+| New | — | New | `web/styles/listings-site.css`, `listings-property.css`, `listings-browse.css`, `listings-account.css`, `listings-post.css` | Only `ls-` classes, built from the nine root tokens and the ported patterns. No new colours, fonts, radii or shadows outside what the ported files already use. `.ls-switch` has a second form for a radio group inside a GET form, so the Rent / Buy toggle works without JavaScript. Two blocks adjust ported rules for the new site without touching the ported files: `@media (pointer: coarse)` gives every control a 44 px touch target (buttons, header and footer links, breadcrumbs, the banner's two buttons), and `@media (prefers-reduced-motion: reduce)` pauses the banner's animations in CSS, so they also stop when JavaScript is off |
 
 Load order in the root layout matches the legacy import order: `style`, `shell`, `motion`,
 `overview`, `property`, `neighborhood`, then the `listings-*` files.
@@ -96,6 +96,6 @@ style-guide page `/styleguide` shows every ported pattern side by side for revie
 | Source | Verdict | Destination |
 |---|---|---|
 | `tests/browser.mjs` — fork the built server on a free port with a temporary database, then run scenario scripts | Changed | `web/scripts/verify/run.mjs` (starts the local Supabase stack and `next start`), `web/tests/e2e/run.mjs` and `harness.mjs` (run the checks) |
-| `tests/layout.mjs` — no horizontal overflow at 1440, 768, 390, 360 px | Changed | `web/tests/e2e/checks/layout.mjs` over 14 public and account pages |
+| `tests/layout.mjs` — no horizontal overflow at 1440, 768, 390, 360 px | Changed | `web/tests/e2e/checks/layout.mjs` over 19 public and account pages, plus 44 px touch targets on a 390 px touch screen |
 | `node --test` unit tests | As-is (convention) | `web/tests/unit/*.test.ts` |
 | The legacy suites themselves | Not touched | They keep running from the repo root |

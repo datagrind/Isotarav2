@@ -37,6 +37,6 @@ export default {
     t.check(`every one of the ${rows.data.length} homes in sitemap_properties appears exactly once`, all.length === rows.data.length && new Set(all).size === rows.data.length, `${all.length} entries, ${new Set(all).size} distinct`)
     t.check('sample homes are listed (sample indexing is on)', rows.data.some((row) => row.is_sample) && rows.data.filter((row) => row.is_sample).every((row) => all.includes(propertyPathOf(row))))
     t.check('the closed-listing user home is in no sitemap file', !locs.map(pathOf).some((path) => path.endsWith(`/${slug}`)), slug)
-    t.check('the listed sample home pages are not noindex (checked above for every <loc>)', locs.length > 20, `${locs.length} URLs`)
+    t.check('the audit above read more than 20 URLs (it asserts for each one that the page is not noindex)', locs.length > 20, `${locs.length} URLs`)
   },
 }

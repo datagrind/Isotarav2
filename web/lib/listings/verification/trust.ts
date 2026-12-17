@@ -8,8 +8,9 @@
 // "Ownership verified" or "Managed by Isotara". It must be read-only and must not expose private
 // data (contact details, claimant identity) in a label or description: badges are public.
 //
-// Pages already render whatever badges `getTrustProvider().badges(...)` returns, and render
-// nothing when the list is empty, so wiring a real provider needs no page changes.
+// The listing panel on the property and share pages already renders whatever badges
+// `getTrustProvider().badges(...)` returns, and nothing when the list is empty, so wiring a real
+// provider needs no change there. Listing cards (search, browse) do not show badges yet.
 
 import type { Listing, Property, PublicListing, TrustBadge } from '../types.ts'
 

@@ -191,7 +191,7 @@ export async function LandingPage({ kind, params }: Props) {
             label="Broader pages"
             items={broader}
           />
-          <p>
+          <p className="ls-all-homes">
             <Link href={cityPath(market)}>All homes in {market.city}, {market.state}</Link>
           </p>
           {related.length > 0 && (

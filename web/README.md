@@ -48,6 +48,7 @@ Written to `.env.local` (see `env.example`; nothing here is a secret for the loc
 | `GOOGLE_SITE_VERIFICATION` | Search Console tag; every page emits the meta tag when set |
 | `LISTINGS_INDEX_SAMPLE` | `1` lets the fictional sample homes be indexed and listed in sitemaps. Leave empty in production |
 | `LISTINGS_DEV_AUTO_VERIFY` | `1` verifies ownership claims instantly. Honoured only when the Supabase URL is local |
+| `LISTINGS_TRUSTED_PROXY_HOPS` | How many proxies in front of the app append to `X-Forwarded-For` (0 to 5; empty = 1, which fits Vercel and a single reverse proxy). The contact rate limit counts visitors by the address that proxy reports. `0` = the app is reached directly: all visitors share one limit |
 | `LISTINGS_DB_URL` | Postgres URL of the local stack, for `psql` and the checks (printed by `db:env`) |
 | `LISTINGS_STACK_SLOT` | Stack slot for the `db:*` scripts (0 to 9, default 0) |
 

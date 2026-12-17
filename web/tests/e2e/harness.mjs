@@ -3,7 +3,7 @@
 // and a small reporter so every expectation is listed as PASS or FAIL and nothing stops at the
 // first failure.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -298,4 +298,65 @@ export function watch(page, base, { javaScriptEnabled = true } = {}) {
 
 export async function horizontalOverflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+}
+
+/**
+ * Controls smaller than 44 x 44 CSS px on the current page: links, buttons, form fields, and the
+ * labels that wrap a radio or checkbox. A link inside a sentence of running text is exempt.
+ */
+export async function smallTouchTargets(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('a,button,input:not([type=hidden]),select,textarea,summary,label')]
+      .filter((element) => {
+        if (element.tagName === 'LABEL' && !element.querySelector('input[type=radio],input[type=checkbox]')) return false
+        if (element.tagName === 'INPUT' && ['radio', 'checkbox'].includes(element.type) && element.closest('label')) return false
+        if (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden' || element.closest('[hidden]')) return false
+        const inSentence =
+          element.tagName === 'A' &&
+          getComputedStyle(element).display === 'inline' &&
+          [...element.parentElement.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
+        return !inSentence
+      })
+      .map((element) => {
+        const box = element.getBoundingClientRect()
+        const name = (element.innerText || element.getAttribute('aria-label') || element.name || element.id || '').trim().replace(/\s+/g, ' ').slice(0, 30)
+        return { name: `${element.tagName.toLowerCase()} "${name}"`, width: Math.round(box.width * 10) / 10, height: Math.round(box.height * 10) / 10 }
+      })
+      .filter((target) => target.width < 43.5 || target.height < 43.5)
+      .map((target) => `${target.name} ${target.width}x${target.height}`),
+  )
+}
+
+/**
+ * Takes an exclusive lock on a table from its own psql session and holds it until `release()`.
+ * While it is held, every read of that table waits. A check uses it to keep a page render
+ * running across a write. `ready` resolves once the lock is held.
+ */
+export function holdTableLock(dbUrl, table) {
+  const child = spawn('psql', [dbUrl, '-Atq'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  let output = ''
+  let released = false
+  const closed = new Promise((resolve) => child.on('close', resolve))
+  const ready = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`holdTableLock: no lock on ${table} after 10 s`)), 10_000)
+    child.stdout.on('data', (chunk) => {
+      output += chunk
+      if (output.includes('locked')) {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+    child.on('error', reject)
+  })
+  child.stdin.write(`begin;\nlock table ${table} in access exclusive mode;\nselect 'locked';\n`)
+  return {
+    ready,
+    async release() {
+      if (!released) {
+        released = true
+        child.stdin.end('commit;\n\\q\n')
+      }
+      await closed
+    },
+  }
 }

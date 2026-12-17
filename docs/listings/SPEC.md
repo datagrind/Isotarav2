@@ -93,6 +93,8 @@ web/
     site/         SiteHeader, SiteFooter, AccountLink, Neighborhood, ListingCard, PropertyCard,
                   Breadcrumbs, JsonLd, footer-cities.ts
     listings/     property/  browse/  claim/  post/  shared/ (PhotoUploader, AccountShell)
+                  (beside the components: browse/{data,meta,search-params,sitemap-data}.ts and
+                  property/metadata.ts, the page-level reads and metadata builders)
   lib/
     supabase/     env.ts  anon.ts  server.ts  browser.ts  service-core.ts  service.ts
                   session.ts  proxy.ts
@@ -104,7 +106,7 @@ web/
   data/sample/    95610-parcels.json
   scripts/        import.ts  seed-dev.ts  stack.mjs  make-og-default.mjs  verify/
   supabase/       config.jsonc  migrations/
-  tests/          unit/  rls/  e2e/
+  tests/          unit/  rls/  e2e/  fixtures/ (XSDs and deliberately broken pages, JSON-LD, sitemaps)
 docs/listings/    these specs
 ```
 
@@ -126,7 +128,8 @@ New CSS classes use the prefix `ls-` (existing prefixes: `pr-`, `svc-`, `rent-`,
 | City | Server-rendered per request, because the list of all homes is paged with `?page=` |
 | Search | Server-rendered per request, `noindex` |
 | Auth, claim, account | Server-rendered per request, `noindex` |
-| `/sitemap.xml`, `/sitemaps/*.xml`, `/robots.txt` | Route handlers, revalidated hourly |
+| `/sitemap.xml`, `/sitemaps/*.xml` | Route handlers, revalidated hourly and by every write (below) |
+| `/robots.txt` | Route handler, revalidated hourly |
 
 The `(site)` layout and its pages never read cookies or headers, so they stay static. The
 "Sign in / Account" control in the header is a small client component. The footer's "Browse by
@@ -134,6 +137,18 @@ city" column reads the active markets on the server and is empty when no databas
 
 A build with no database succeeds. Until the first hourly revalidation, the prebuilt home page
 then shows its empty states; every other page renders from the database on request.
+
+**Refresh after a write.** Every server action that changes a listing, a claim's visible details
+or a photo calls `revalidateHome` (`lib/listings/revalidate.ts`). It expires the home page, the
+city page, the property page, the share pages, both landing routes, the sitemap index and every
+sitemap file. It does so twice: at once, and again four seconds later (`SECOND_PASS_MS`, run with
+`after()` once the response is sent). The reason: Next.js stamps a cached page with the time it
+was stored, not the time its data was read, so a page whose regeneration was already running
+when the write happened is stored after the first pass with the old data and counts as fresh.
+The second pass expires that copy. A page can therefore show the state from before a write for
+at most about four seconds, never for the hourly period. The account pages do not prefetch public
+pages, because a prefetch is what starts such a regeneration at the moment a button is pressed.
+On a host without `waitUntil` the second pass is skipped and only the first runs.
 
 ### 4.3 Data access
 
@@ -216,7 +231,8 @@ export interface ManagedRentalSource {
 
 Implementations in Phase 1: `sample` adapter (`import/sample.ts`); `postcardStubVerifier` and
 `createDevAutoVerifier`, chosen by `getOwnershipVerifier()`; `noTrustProvider` behind
-`getTrustProvider()` — the listing panel already calls it and renders whatever badges it returns;
+`getTrustProvider()` — the listing panel on the property and share pages already calls it and
+renders whatever badges it returns (listing cards in search and browse do not show badges yet);
 five planned providers in `facts/index.ts`; `createSupabaseManagedRentalSource()` over
 `listings.managed_rentals`.
 
@@ -281,9 +297,24 @@ page. Connecting is: set the variable, deploy, press Verify.
 - User text is rendered as plain text; lengths are capped server-side.
 - Users cannot set their own claim to verified: the insert policy pins `status = 'pending'`, and
   only the service role updates it.
+- Contact reveal is limited to 10 requests per 10 minutes per visitor address. The address is the
+  entry of `X-Forwarded-For` that our own proxy wrote (`clientAddress` in `rate-limit.ts`): the
+  last one by default, or the one `LISTINGS_TRUSTED_PROXY_HOPS` names. Entries a client sends
+  itself sit to the left of it and are ignored. This needs a proxy in front of the app that sets
+  the header, which Vercel and ordinary reverse proxies do; with the app exposed directly, set the
+  variable to 0 and all visitors share one limit. The counters are in memory, per process, so
+  they do not hold across several instances.
+- A path whose percent-encoding cannot be decoded is answered `400` by `proxy.ts`. Next.js itself
+  would answer such a path with a bare `500`.
 - Known gaps, listed as TODOs, not built: "report this listing", EXIF stripping on uploaded
-  photos, and a durable rate limiter (the contact-reveal limiter is in memory, per process, keyed
-  by `x-forwarded-for`).
+  photos, a durable rate limiter shared by all instances, and a `Content-Security-Policy` header
+  (`X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options` are sent).
+- Any signed-in user can post a listing at any home in an active market, including one they do
+  not own; nothing checks authority to list. The claim flow governs only the owner's extra
+  details. The verification layer planned for later is where this is meant to be handled.
+- A signed-in user can read `posted_by` (a user id) and `source_ref` (the Isotara rental id) of
+  every public listing through the Data API; anonymous visitors cannot. Column grants cannot
+  depend on the row, and owners need those columns for their own rows.
 - Photos added to a pending claim: the photo rows are private until the claim is verified, but
   the files sit in the public bucket under an unguessable `{userId}/{uuid}` path. A private
   bucket with signed URLs would close that; it is not built.
@@ -299,7 +330,7 @@ and never touches the live project. `web/README.md` lists its flags.
 | Step | What it proves |
 |---|---|
 | `typecheck` | `next typegen` and `tsc --noEmit` pass |
-| `unit` | 125 unit tests (`node --test`): slugs, landing combinations, formatters, validation, import normalisation, JSON-LD builders, sitemap chunking, URL helpers, the rate limiter, fact slots, and the harness's own checkers against deliberately broken fixtures |
+| `unit` | 135 unit tests (`node --test`): slugs, landing combinations, formatters, validation, import normalisation, JSON-LD builders, sitemap chunking, URL helpers, the rate limiter, fact slots, and the harness's own checkers against deliberately broken fixtures |
 | `stack` | A local stack starts and `db reset` applies the four migration files to a clean database |
 | `rls` | 62 database tests through the Data API as anonymous, as two users and as the service role: who can read and write what, the caps, the triggers, the views, storage |
 | `data` | The sample import loads 24 homes; a second import inserts 0; the development seed loads |
@@ -319,20 +350,23 @@ hard-coded.
 | `sitemaps` | A | `robots.txt`; the index and every child validate with `xmllint` against the sitemaps.org schemas; every `<loc>` is unique, returns 200 and equals that page's canonical; nothing `noindex` is listed |
 | `search` | A | Every filter narrows as the database says it should; pagination; the canonical of a search that equals a landing page; the form works with JavaScript off |
 | `claim` | A | The claim flow in Chromium, end to end with test data: sign up, claim, edit details, upload a photo; the claim, details and photos stay private; after the claim is set to verified the public page shows the owner's details; another user cannot read or change them |
-| `post` | A | Post a rental with a photo at a new address; it appears on its page, the landing page and search; contact reveal; pause, resume, renew, close; a ZIP outside the market is refused; the rules for user-added addresses |
-| `publish` | A | One-action publish of a managed rental, idempotent; unpublish; re-publish re-activates the same row; another user cannot publish it |
-| `layout` | A | 14 pages at 1440, 768, 390 and 360 px: no horizontal overflow, no console errors |
+| `post` | A | Post a rental with a photo at a new address; it appears on its page, the landing page, search and, at once, in the sitemap; contact reveal; pause, resume, renew, close (and out of the sitemap again); a ZIP outside the market is refused; the rules for user-added addresses |
+| `publish` | A | One-action publish of a managed rental, idempotent; unpublish; re-publish re-activates the same row; another user cannot publish it. Also the regeneration race: with one of the page's reads held back by a table lock, a copy of the public page stored during the unpublish still shows the listing, and the second refresh pass removes it |
+| `hardening` | A | Malformed percent-encoded paths are answered 400, never 500; the contact limit counts by the address the proxy reports, however many addresses the client claims; markup typed into a listing appears as text in the page, its `<title>`, its share tags and its JSON-LD, and nothing runs in a browser |
+| `layout` | A | 19 pages at 1440, 768, 390 and 360 px: no horizontal overflow, no console errors. The same pages on a 390 px touch screen: every control is at least 44 × 44 px, and the banner's buttons do not cover the search form |
 | `sitemaps-indexed` | B | With sample indexing on, every home is in exactly one sitemap file, and user-added homes without a listing are in none |
 | `claim-auto-verify` | B | With the local-only instant verifier on, a claim is verified at once and the details show publicly |
 
 Each pure checker is unit-tested against broken fixtures (a page with no canonical, two `h1`s, a
 contact email in the HTML; JSON-LD with a relative URL or an empty value; a sitemap that fails
 the schema). Each browser check was shown to fail once by a deliberate fault and to pass again
-after the fault was removed.
+after the fault was removed; for the regeneration race the fault was the second refresh pass
+switched off.
 
 Not covered by the gate: real email delivery for sign-up confirmation, the 8 MB and 12-photo
 upload limits in the browser (the database tests cover the 12-photo cap), screen-reader testing,
-and anything against a hosted Supabase project or Google.
+contrast of text over images, behaviour behind a real reverse proxy or across several server
+instances, and anything against a hosted Supabase project or Google.
 
 ## 9. Work as executed
 
@@ -353,10 +387,11 @@ one branch at a time with a merge commit, and re-ran the gate after each merge.
 | L2 Browse and SEO | Sonnet | Home, city, landing pages, search, sitemaps, robots |
 | L3b Posting and publishing | Sonnet | `/post`, listing form and management, Isotara one-action publish |
 | F3 Verify harness | Sonnet | `npm run verify`, the end-to-end checks, `web/README.md` |
-| V1 Independent verification | Sonnet, not an author | Read-only review against the brief, with adversarial probes |
-| Integration | Coordinator | Database hardening after review, shared footer city links, spacing fixes, the rules for user-added addresses, these documents |
+| V1 Independent verification | Sonnet, not an author | Read-only review against the brief, with adversarial probes. It found one bug (the regeneration race in §4.2) and five smaller faults; all are fixed |
+| A1 Accessibility fixes | Sonnet | 44 px touch targets, reduced motion without JavaScript, switch contrast, an announced error summary in the owner-details form |
+| Integration | Coordinator | Database hardening after review, shared footer city links, spacing fixes, the rules for user-added addresses, the fixes for V1's server-side findings and their regression checks, these documents |
 
-Merge order: S0 → F1, F2b, F2a → L3a, L1, L2 → L3b → F3 → V1 review → final gate → commit.
+Merge order: S0 → F1, F2b, F2a → L3a, L1, L2 → L3b → F3 → V1 review → fixes and A1 → final gate → commit.
 
 ## 10. Not in Phase 1
 
@@ -375,6 +410,7 @@ Nothing below is done, and none of it can be done from the build container.
 | Add `listings` to the project's exposed schemas (API settings) | The Data API serves only exposed schemas. Locally this is in `web/supabase/config.jsonc` |
 | Auth settings: choose whether email confirmation is on; add `{site}/auth/confirm` to the redirect allow-list | Sign-up works either way; with confirmation on, the email link lands on `/auth/confirm` |
 | Production values: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_SITE_VERIFICATION` | Canonicals, sitemaps and share tags are built from the site URL; the Search Console tag appears once its token is set |
+| Where the site is hosted, and how many proxies sit in front of it (`LISTINGS_TRUSTED_PROXY_HOPS`, default 1) | The contact rate limit counts visitors by the address the nearest proxy reports. The default fits Vercel and a single reverse proxy; any other setup needs the right number. A limiter shared by several instances also depends on the host |
 | The parcel data source for 95610, and its licence terms | A real `ParcelSourceAdapter` can then replace the sample one. Until then only fictional sample homes exist, and they are `noindex` |
 | Where Isotara's managed rentals live (decision D3) | `listings.managed_rentals` becomes a view over the real tables, or a sync fills it |
 | Decide: should photos of a not-yet-verified claim be private files too? | Today their rows are private but the files are in the public bucket under an unguessable path |
@@ -417,3 +453,9 @@ decisions D1–D14 or the dependency list.
     renew, pause and close are plain forms that report back with a fixed notice code.
 11. **Search `beds`** uses the landing-page buckets (`0`–`4`, where `4` means four or more), so a
     search and its landing page always agree.
+12. **Changes after the independent review.** Writes refresh affected pages twice and refresh the
+    sitemaps too (§4.2); `proxy.ts` also answers 400 to undecodable paths, so its matcher now
+    includes any path that contains a percent sign; the contact limit uses the trusted entry of
+    `X-Forwarded-For` (new variable `LISTINGS_TRUSTED_PROXY_HOPS`); `slugify` folds accents, so
+    "Cañada" and "Canada" are one address; touch targets are 44 px on touch screens; the gate has
+    a `hardening` check.
