@@ -13,12 +13,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test \"tests/unit/*.test.ts\"",
     "test:rls": "node --test \"tests/rls/*.test.ts\"",
-    "db:start": "supabase start -x realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor",
-    "db:reset": "supabase db reset",
-    "db:stop": "supabase stop --no-backup",
+    "db:start": "node scripts/stack.mjs start",
+    "db:reset": "node scripts/stack.mjs reset",
+    "db:stop": "node scripts/stack.mjs stop",
     "import": "node scripts/import.ts",
     "e2e": "node tests/e2e/run.mjs",
-    "verify": "node scripts/verify/run.mjs"
+    "verify": "node scripts/verify/run.mjs",
+    "db:env": "node scripts/stack.mjs env"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
