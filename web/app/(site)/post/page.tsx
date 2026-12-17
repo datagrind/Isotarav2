@@ -6,8 +6,10 @@ import { CalendarClock, Camera, Home, Mail, Tag, Wallet } from 'lucide-react'
 import { activeCities, settle } from '@/components/listings/browse/data'
 import { pageMetadata } from '@/components/listings/browse/meta'
 import { Breadcrumbs } from '@/components/site/Breadcrumbs'
+import { JsonLd } from '@/components/site/JsonLd'
 import Neighborhood from '@/components/site/Neighborhood'
 import { LISTING_TTL_DAYS, MAX_PHOTOS } from '@/lib/listings/config'
+import { breadcrumbJsonLd } from '@/lib/listings/jsonld'
 import type { Market } from '@/lib/listings/types'
 import { cityPath, isotaraPublishPath, newListingPath, postPath } from '@/lib/listings/urls'
 
@@ -32,6 +34,7 @@ export default async function PostPage() {
 
   return (
     <div className="ls-container ls-page">
+      <JsonLd data={breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'List your home', path: postPath }])} />
       <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'List your home' }]} />
 
       <section className="welcome ls-hero" aria-label="List your home">

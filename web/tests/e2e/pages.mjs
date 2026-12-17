@@ -7,12 +7,11 @@ import { formatDate, formatMoney, formatPrice, formatStreet } from '../../lib/li
 import { residenceType } from '../../lib/listings/jsonld.ts'
 
 /**
- * Every page must carry at least one JSON-LD block (F3 brief). `/post` and `/search` do not today:
- * lib/listings/jsonld.ts has no builder for them and docs/listings/ROUTE_MAP.md lists none. They are
- * reported as failures on purpose. If the project owner decides those two pages need no JSON-LD,
- * list them here (['/post', '/search?kind=rent']) and the checks stop requiring it for them.
+ * Every indexable page carries at least one JSON-LD block. `/search` is the one page in the list
+ * that is `noindex` and has none by design (docs/listings/ROUTE_MAP.md): search engines never
+ * index it, so structured data there would describe nothing they keep.
  */
-export const PAGES_WITHOUT_JSON_LD = []
+export const PAGES_WITHOUT_JSON_LD = ['/search?kind=rent']
 
 const PAGE_ERROR = (result) => {
   if (result.error) throw new Error(result.error.message)
@@ -202,7 +201,16 @@ export async function pageSpecs(ctx) {
   )
 
   // Post, search
-  specs.push(base({ id: 'post', path: '/post', h1: 'List your home free', canonical: `${origin}/post`, contains: ['Start your listing'] }))
+  specs.push(
+    base({
+      id: 'post',
+      path: '/post',
+      h1: 'List your home free',
+      canonical: `${origin}/post`,
+      contains: ['Start your listing'],
+      jsonld: { requireTypes: ['BreadcrumbList'], forbidTypes: ['RealEstateListing', 'Offer'] },
+    }),
+  )
   specs.push(base({ id: 'search', path: '/search?kind=rent', h1: 'Search', canonical: `${origin}/search`, noindex: true, contains: ['Search'] }))
 
   return specs

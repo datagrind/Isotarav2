@@ -18,7 +18,7 @@ import { SaleHistory } from './SaleHistory'
 
 export async function PropertyView({ data, focusShortId }: { data: PropertyPageData; focusShortId?: string }) {
   const { property, market, sales, ownerDetails } = data
-  const listings = [...data.listings].sort(
+  const listings = data.listings.toSorted(
     (a, b) => Number(b.short_id === focusShortId) - Number(a.short_id === focusShortId),
   )
   const street = formatStreet(property)

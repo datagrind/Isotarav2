@@ -116,11 +116,13 @@ describe('rls 02: homes created by users', () => {
 
 describe('rls 02: homes added by users stay out of public lists until they carry a listing', () => {
   test('4. such a home is in the sitemap view only while it has a public listing, and never in the city directory', async () => {
+    // Its own market: the other test files run in parallel and add homes to 95610.
+    const market = await fx.market()
     const carol = await fx.user('carol')
     const anon = anonClient()
     const created = await carol.client
       .from('properties')
-      .insert({ zip: '95610', address_line: `31 Quillfeather Way ${rand(6)}`, source: 'user' })
+      .insert({ zip: market.zip, address_line: `31 Quillfeather Way ${rand(6)}`, source: 'user' })
       .select('id, state, city_slug')
       .single()
     assert.equal(created.error, null)
@@ -149,17 +151,15 @@ describe('rls 02: homes added by users stay out of public lists until they carry
     assert.equal(paused.error, null)
     assert.deepEqual(await inSitemap(), [], 'and it leaves the sitemap when the listing is no longer public')
 
+    // The city directory lists public-record homes only: here the one home from the fixture below.
     const city = { state: created.data!.state as string, citySlug: created.data!.city_slug as string }
+    assert.equal(await countProperties(city, anon), 0)
+    assert.deepEqual((await listProperties(city, { pageSize: 100 }, anon)).rows, [])
+    const record = await fx.property({ zip: market.zip, state: market.state, city: market.city, city_slug: market.city_slug })
     const directory = await listProperties(city, { pageSize: 100 }, anon)
-    assert.ok(!directory.rows.some((row) => row.id === id), 'the city directory lists public-record homes only')
-    assert.ok(!directory.rows.some((row) => row.source === 'user'))
-    const { count } = await service
-      .from('properties')
-      .select('id', { count: 'exact', head: true })
-      .eq('state', city.state)
-      .eq('city_slug', city.citySlug)
-      .neq('source', 'user')
-    assert.equal(await countProperties(city, anon), count ?? 0)
+    assert.deepEqual(directory.rows.map((row) => row.id), [record.id])
+    assert.equal(directory.total, 1)
+    assert.equal(await countProperties(city, anon), 1)
   })
 
   test('4. one account can add at most 20 new addresses a day', async () => {

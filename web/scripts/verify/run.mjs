@@ -333,7 +333,7 @@ const steps = {
         const response = await fetch(`${BASE_URL}/`)
         if (response.status !== 200) throw new Error(`GET / answered ${response.status}`)
       } catch (error) {
-        throw new Error(`no app is answering on ${BASE_URL} (${error.message}); run the "app" step first`)
+        throw new Error(`no app is answering on ${BASE_URL} (${error.message}); run the "app" step first`, { cause: error })
       }
     }
     await runE2e(await phaseA(), 'A')
@@ -359,7 +359,7 @@ const steps = {
     try {
       report = JSON.parse(result.output.slice(start, result.output.lastIndexOf('}') + 1))
     } catch (error) {
-      throw new Error(`could not read the legacy-scan report: ${error.message}`)
+      throw new Error(`could not read the legacy-scan report: ${error.message}`, { cause: error })
     }
     const findings = (report.guides ?? []).flatMap((guide) => (guide.rules ?? []).flatMap((rule) => (rule.findings ?? []).map((finding) => ({ ...finding, rule: rule.ruleId }))))
     const file = (finding) => finding.file.replace(/^\.\//, '')
