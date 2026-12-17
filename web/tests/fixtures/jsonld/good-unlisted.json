@@ -1,0 +1,44 @@
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SingleFamilyResidence",
+  "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#home",
+  "name": "7421 Quillfeather Way, Citrus Heights, CA 95610",
+  "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+  "address": {
+   "@type": "PostalAddress",
+   "streetAddress": "7421 Quillfeather Way",
+   "addressLocality": "Citrus Heights",
+   "addressRegion": "CA",
+   "postalCode": "95610",
+   "addressCountry": "US"
+  },
+  "numberOfBedrooms": 3,
+  "floorSize": {
+   "@type": "QuantitativeValue",
+   "value": 1480,
+   "unitCode": "FTK"
+  },
+  "image": [
+   "https://db.example.test/storage/v1/object/public/listing-photos/u/a.png"
+  ]
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+   {
+    "@type": "ListItem",
+    "position": 1,
+    "name": "Home",
+    "item": "https://example.test"
+   },
+   {
+    "@type": "ListItem",
+    "position": 2,
+    "name": "Citrus Heights, CA",
+    "item": "https://example.test/ca/citrus-heights"
+   }
+  ]
+ }
+]

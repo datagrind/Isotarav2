@@ -1,0 +1,13 @@
+// The checks, in the order they run. `phase` says which server environment each needs.
+import ssr from './ssr.mjs'
+import jsonld from './jsonld.mjs'
+import sitemaps from './sitemaps.mjs'
+import search from './search.mjs'
+import claim from './claim.mjs'
+import post from './post.mjs'
+import publish from './publish.mjs'
+import layout from './layout.mjs'
+import sitemapsIndexed from './sitemaps-indexed.mjs'
+import claimAutoVerify from './claim-auto-verify.mjs'
+
+export const checks = [ssr, jsonld, sitemaps, search, claim, post, publish, layout, sitemapsIndexed, claimAutoVerify]

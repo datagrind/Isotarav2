@@ -1,0 +1,76 @@
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SingleFamilyResidence",
+  "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#home",
+  "name": "7421 Quillfeather Way, Citrus Heights, CA 95610",
+  "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+  "address": {
+   "@type": "PostalAddress",
+   "streetAddress": "7421 Quillfeather Way",
+   "addressLocality": "Citrus Heights",
+   "addressRegion": "CA",
+   "postalCode": "95610",
+   "addressCountry": "US"
+  },
+  "numberOfBedrooms": 3,
+  "floorSize": {
+   "@type": "QuantitativeValue",
+   "value": 1480,
+   "unitCode": "FTK"
+  },
+  "image": [
+   "https://db.example.test/storage/v1/object/public/listing-photos/u/a.png"
+  ]
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "RealEstateListing",
+  "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#listing-k3x9q2ab",
+  "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+  "name": "Bright three-bedroom",
+  "about": {
+   "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#home"
+  },
+  "offers": {
+   "@type": "Offer",
+   "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+   "price": "2150.00",
+   "priceCurrency": "USD",
+   "availability": "https://schema.org/InStock",
+   "businessFunction": "http://purl.org/goodrelations/v1#LeaseOut",
+   "priceSpecification": {
+    "@type": "UnitPriceSpecification",
+    "price": "2150.00",
+    "priceCurrency": "USD",
+    "unitCode": "MON"
+   }
+  }
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+   {
+    "@type": "ListItem",
+    "position": 1,
+    "name": "Home",
+    "item": "https://example.test"
+   },
+   {
+    "@type": "ListItem",
+    "position": 2,
+    "name": "Citrus Heights, CA",
+    "item": "https://example.test/ca/citrus-heights"
+   }
+  ]
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://example.test/#organization",
+  "name": "Isotara",
+  "url": "https://example.test",
+  "logo": "https://example.test/mark.svg"
+ }
+]
