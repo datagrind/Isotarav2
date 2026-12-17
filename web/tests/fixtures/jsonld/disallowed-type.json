@@ -1,0 +1,10 @@
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SomeMadeUpThing",
+  "@id": "https://example.test/#organization",
+  "name": "Isotara",
+  "url": "https://example.test",
+  "logo": "https://example.test/mark.svg"
+ }
+]

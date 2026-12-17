@@ -1,0 +1,25 @@
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "RealEstateListing",
+  "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#listing-k3x9q2ab",
+  "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+  "name": "Bright three-bedroom",
+  "about": {
+   "@id": "https://example.test/ca/citrus-heights/7421-quillfeather-way#home"
+  },
+  "offers": {
+   "@type": "Offer",
+   "url": "https://example.test/ca/citrus-heights/7421-quillfeather-way",
+   "price": "2150.00",
+   "availability": "https://schema.org/InStock",
+   "businessFunction": "http://purl.org/goodrelations/v1#LeaseOut",
+   "priceSpecification": {
+    "@type": "UnitPriceSpecification",
+    "price": "2150.00",
+    "priceCurrency": "USD",
+    "unitCode": "MON"
+   }
+  }
+ }
+]
