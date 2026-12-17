@@ -301,3 +301,13 @@ body.ls-site .ls-pagination a[aria-current='page'] {
     transition: none;
   }
 }
+
+/* A link that stands alone in its block (a stat card's footer, "All homes in ...") is a touch target. */
+@media (pointer: coarse) {
+  .ls-section .stat-grid .stat-foot a,
+  .ls-section > p > a:only-child {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

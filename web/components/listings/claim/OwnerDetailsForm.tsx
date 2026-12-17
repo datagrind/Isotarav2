@@ -33,6 +33,8 @@ export function OwnerDetailsForm({ propertyId, saved }: { propertyId: string; sa
     const value = saved[key]
     return Array.isArray(value) ? value.join('\n') : value === null ? '' : String(value)
   }
+  // One summary for assistive technology, as in the listing form. The per-field messages stay quiet.
+  const summary = Object.keys(errors).length > 0 ? 'Fix the highlighted fields and try again.' : !state.ok ? state.message : undefined
   const bad = (key: string) => (errors[key] ? true : undefined)
   const described = (key: string) => (errors[key] ? `od-${key}-error` : undefined)
 
@@ -40,6 +42,11 @@ export function OwnerDetailsForm({ propertyId, saved }: { propertyId: string; sa
     <form action={action} className="stack" aria-labelledby="od-title">
       <h2 id="od-title">Details about your home</h2>
       <input type="hidden" name="property_id" value={propertyId} />
+      {summary && (
+        <p className="error" role="alert">
+          {summary}
+        </p>
+      )}
       <div className="field">
         <label htmlFor="od-description">Description</label>
         <textarea
@@ -109,11 +116,6 @@ export function OwnerDetailsForm({ propertyId, saved }: { propertyId: string; sa
         </span>
         <FieldError id="od-features-error" message={errors.features} />
       </div>
-      {state.message && !state.ok && (
-        <p className="error" role="alert">
-          {state.message}
-        </p>
-      )}
       <div className="actions">
         <button className="btn primary" type="submit" disabled={pending}>
           {pending ? 'Saving…' : 'Save details'}

@@ -256,3 +256,11 @@
 .ls-slots .ls-block {
   align-content: start;
 }
+
+@media (pointer: coarse) {
+  .ls-share-url {
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+  }
+}
