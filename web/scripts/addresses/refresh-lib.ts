@@ -153,7 +153,7 @@ export function seededRandom(seed: number): () => number {
 
 /** Up to `count` of the keys, picked with a fixed seed; the same keys give the same pick. */
 export function pickFiles(keys: readonly string[], count: number, seed: number): string[] {
-  const pool = [...keys].sort()
+  const pool = keys.toSorted()
   const random = seededRandom(seed)
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1))

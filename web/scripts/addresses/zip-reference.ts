@@ -115,7 +115,7 @@ export function buildZipReference(input: ZipReferenceInput): Map<string, ZipEntr
     let census: [string, string, string] | null = null
     const counties = relCounty.get(zip)
     if (counties) {
-      const best = [...counties].sort((a, b) => b.land - a.land || b.water - a.water || byText(a.geoid, b.geoid))[0]
+      const best = counties.toSorted((a, b) => b.land - a.land || b.water - a.water || byText(a.geoid, b.geoid))[0]
       const state = input.fipsToState.get(best.geoid.slice(0, 2))
       if (state !== undefined) census = [state, best.geoid, best.name]
     }
@@ -125,7 +125,7 @@ export function buildZipReference(input: ZipReferenceInput): Map<string, ZipEntr
     let cities: [string, string][]
     const seen = input.seen.get(zip)
     if (seen) {
-      const top = [...seen].sort((a, b) => b.rows - a.rows || byText(a.state, b.state))[0]
+      const top = seen.toSorted((a, b) => b.rows - a.rows || byText(a.state, b.state))[0]
       state = top.state
       countyCode = top.county
       countyName = input.countyNames.get(top.county) as string
