@@ -317,14 +317,14 @@ describe('rls 07: sitemaps', () => {
     assert.ok(without.withListing >= 5, 'p1 to p5 have public listings')
     assert.ok(without.withoutListing >= 1, 'p7 has only hidden listings')
 
-    const entries = await sitemapEntries({ hasListing: true, includeSample: false, offset: 0, limit: without.withListing + 10 }, db)
+    const entries = await sitemapEntries({ hasListing: true, includeSample: false, offset: 0, limit: without.withListing + 200 }, db)
     const mine = entries.filter((entry) => entry.city_slug === city.citySlug)
     assert.deepEqual(mine.map((entry) => entry.address_slug).sort(), [homes.p1, homes.p2, homes.p3, homes.p4, homes.p5].map((row) => row.address_slug).sort())
     for (const entry of entries.slice(0, 5)) {
       assert.deepEqual(Object.keys(entry).sort(), ['address_slug', 'city_slug', 'lastmod', 'state'])
       assert.ok(!Number.isNaN(Date.parse(entry.lastmod)))
     }
-    const bare = await sitemapEntries({ hasListing: false, includeSample: true, offset: 0, limit: withSample.withoutListing + 10 }, db)
+    const bare = await sitemapEntries({ hasListing: false, includeSample: true, offset: 0, limit: withSample.withoutListing + 200 }, db)
     const bareMine = bare.filter((entry) => entry.city_slug === city.citySlug).map((entry) => entry.address_slug).sort()
     assert.deepEqual(bareMine, [homes.p6, homes.p7].map((row) => row.address_slug).sort())
     const bareNoSample = await sitemapEntries({ hasListing: false, includeSample: false, offset: 0, limit: 100000 }, db)
