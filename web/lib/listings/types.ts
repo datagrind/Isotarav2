@@ -370,12 +370,27 @@ export type ParcelSale = {
 // Extension-point value types (the interfaces live next to their implementations)
 // ---------------------------------------------------------------------------
 
-export type FactKey = 'rent_estimate' | 'price_estimate' | 'school_district' | 'flood_zone' | 'nearby_sales'
+/**
+ * The computed public-data slots of the property page. `tract_stats` (Census tract statistics) and
+ * `flood_zone` (FEMA) are built in Phase 2; `nearby_places` and `building_size` are the next
+ * enrichment phases; the others stay planned.
+ */
+export type FactKey =
+  | 'tract_stats'
+  | 'flood_zone'
+  | 'nearby_places'
+  | 'building_size'
+  | 'rent_estimate'
+  | 'price_estimate'
+  | 'school_district'
+  | 'nearby_sales'
 
-/** A computed public-data fact. Phase 1 never produces one: every slot is "planned". */
+/** A computed public-data fact. Only a provider that read real data returns one. */
 export type FactValue = {
   text: string
   detail?: string
+  /** Optional labelled figures shown under the text, in order (for example the tract statistics). */
+  items?: { label: string; value: string }[]
   /** Human-readable data source, shown with the value. */
   source: string
   /** ISO date the value was computed or fetched. */

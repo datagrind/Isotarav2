@@ -21,6 +21,7 @@
     "addresses:serve": "node scripts/addresses/serve.ts",
     "addresses:upload": "node scripts/addresses/upload.ts",
     "addresses:refresh": "node scripts/addresses/refresh.ts",
+    "addresses:acs": "node scripts/addresses/enrich-acs.ts",
     "addresses:bench": "node tests/addresses/bench.ts",
     "test:addresses": "node --test \"tests/addresses/*.test.ts\"",
     "e2e": "node tests/e2e/run.mjs",
