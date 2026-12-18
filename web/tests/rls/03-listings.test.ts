@@ -82,11 +82,15 @@ describe('rls 03: listings', () => {
     assert.equal(contactAfter.data?.length, 0)
   })
 
-  test('5. a user cannot create a listing on a home outside an active market', async () => {
+  test('6. a user can create a listing on a home whose ZIP is in no market, or in an inactive one', async () => {
     const inactive = await fx.market(false)
     const closedHome = await fx.property({ zip: inactive.zip, state: inactive.state, city: inactive.city, city_slug: inactive.city_slug })
-    const { error } = await a.client.from('listings').insert(newListing(a, { property_id: closedHome.id }))
-    assert.ok(error)
+    const closed = await a.client.from('listings').insert(newListing(a, { property_id: closedHome.id })).select('id').single()
+    assert.equal(closed.error, null)
+
+    const noMarketHome = await fx.property({ zip: '92101', state: 'CA', city: 'San Diego', city_slug: 'san-diego' })
+    const open = await a.client.from('listings').insert(newListing(a, { property_id: noMarketHome.id })).select('id').single()
+    assert.equal(open.error, null)
   })
 
   test('5. listing text and price limits are enforced by the database', async () => {
@@ -151,6 +155,17 @@ describe('rls 03: listings', () => {
 
     const twice = await b.client.from('listings').insert(newListing(b, { source: 'isotara', source_ref: ref }))
     assert.ok(twice.error, 'one listing per managed rental')
+  })
+
+  test('6. a managed rental in a ZIP that is in no market can be published too', async () => {
+    const ref = `isotara-${shortId()}`
+    const sd = await fx.property({ zip: '92101', state: 'CA', city: 'San Diego', city_slug: 'san-diego' })
+    const rental = await service
+      .from('managed_rentals')
+      .insert({ owner_user_id: a.id, source_ref: ref, address_line: sd.address_line, city: 'San Diego', state: 'CA', zip: '92101', monthly_rent_cents: 250000 })
+    assert.equal(rental.error, null)
+    const ok = await a.client.from('listings').insert(newListing(a, { source: 'isotara', source_ref: ref, property_id: sd.id })).select('id').single()
+    assert.equal(ok.error, null)
   })
 
   test('7. users cannot change posted_by, property_id, short_id, source or published_at', async () => {
