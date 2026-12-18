@@ -6,8 +6,9 @@
 -- common words shortened) makes that so. A page is indexable when the home has a public listing, a
 -- verified owner claim, or data from a public-records import; the views are rebuilt on that rule.
 -- A home created for a request that then fails (a refused post or claim) is removed again by
--- listings.discard_home, which only the service role can call. No table is dropped or rewritten, except that the stored generated column address_key makes
--- Postgres rewrite listings.properties once (the table is small).
+-- listings.discard_home, which only the service role can call. No table is dropped or rewritten,
+-- except that the stored generated column address_key makes Postgres rewrite listings.properties
+-- once (the table is small).
 
 -- ---------------------------------------------------------------------------
 -- 1. ZIP no longer points at a market

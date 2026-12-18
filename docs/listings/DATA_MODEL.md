@@ -287,7 +287,12 @@ accents are folded with NFKD and the combining marks dropped, so "Cañada" gives
 characters outside `a-z0-9` becomes one hyphen; letters with no ASCII base, such as "ß" or CJK, are dropped),
 `address_key(text)` (the same rule and the same 89 word pairs as `lib/listings/addresses/key.ts`;
 a database test keeps the two tables equal and runs the 81 shared cases through both),
-`valid_features(text[])`, `set_updated_at()`.
+`valid_features(text[])`, `set_updated_at()`, and `discard_home(property_id, user_id)`: it removes a
+home that the server created for a post, claim or publish that was then refused, and returns
+whether it did. It deletes only when the row was created by that user, with `source` `user` or
+`overture`, less than 10 minutes ago, and no listing, claim, owner details or sale references it.
+It locks the home row before it checks, so a listing or claim that is being inserted at the same
+moment is never deleted by the cascade. Only `service_role` may execute it.
 
 Error codes the app maps to messages: `42501` not allowed (RLS or missing grant), `23505` already
 exists, `23514` a check or a cap, `23503` a missing parent row.
@@ -307,7 +312,7 @@ cannot read either column.
 | 2 | `20261217020000_listings_listings.sql` | `listings` with its triggers and helper functions, `listing_contacts`, `listing_photos` with its cap trigger, their RLS, the two views, the `listing-photos` bucket and its three storage policies |
 | 3 | `20261217030000_listings_claims.sql` | `owner_claims`, `property_owner_details`, their triggers and RLS, the claim side of `listing_photos` (foreign key, policies, the `alt`/`sort` update rule) |
 | 4 | `20261217040000_listings_managed_rentals.sql` | `managed_rentals`, `owns_managed_rental()`, and the insert policy for auto-published listings |
-| 5 | `20261218010000_listings_addresses.sql` | Phase 2. Drops the foreign key from `properties.zip` to `markets`; adds `address_key()` and the columns `address_key`, `county_fips`, `tract_geoid` with the unique key; replaces the insert trigger; revokes insert on `properties` from signed-in users; rebuilds the two listing insert policies without the market condition and drops `property_in_active_market()`; adds `property_indexable()`; rebuilds `sitemap_properties` and adds `public_cities`; replaces `owns_managed_rental()` with the key comparison |
+| 5 | `20261218010000_listings_addresses.sql` | Phase 2. Drops the foreign key from `properties.zip` to `markets`; adds `address_key()` and the columns `address_key`, `county_fips`, `tract_geoid` with the unique key; replaces the insert trigger; revokes insert on `properties` from signed-in users; rebuilds the two listing insert policies without the market condition and drops `property_in_active_market()`; adds `property_indexable()`; rebuilds `sitemap_properties` and adds `public_cities`; replaces `owns_managed_rental()` with the key comparison; adds `discard_home()` |
 
 Files 1 to 4 are additive and touch only the `listings` schema, plus one bucket row and three
 policies in `storage` (file 2). File 5 changes objects that files 1 to 4 created, all inside the

@@ -370,7 +370,10 @@ A row is created only by a signed-in person submitting a form:
 | Publish from Isotara | `/account/isotara` | Same, from the managed rental's address |
 | Address not in the file | the post form, `/claim/new`, Publish from Isotara | The ZIP reference supplies state, county and city; the home is inserted with `source = 'user'` (D25). `/claim/at/...` is a 404 for such an address, because it has no bare page to come from |
 
-Opening a page never creates a row, so a crawler cannot fill the database.
+Opening a page never creates a row, so a crawler cannot fill the database. The home is inserted
+before the listing or claim it is for; when that second step is refused (the account already has
+10 active listings, or the database is unreachable at that moment), the server removes the home
+again with `listings.discard_home`, so a refused post, claim or publish leaves no row.
 
 How the server places a typed address (`web/lib/listings/homes.ts`, one function for all four
 actions): the ZIP gives the state and the candidate cities (the ZIP reference's cities, then the
@@ -414,7 +417,7 @@ every such city.
 - Search: `/search?q=7501+sunrise+blvd+95610` lists matching addresses above the listings, with
   JavaScript off as well. Homes that have a row are listed there too, also when the address files
   do not hold the address or have no file for the state (a claimed home in Honolulu is found by
-  `… 96815` and by `…, Honolulu, HI`).
+  `… 96815` and by `…, Honolulu, HI`), and under another spelling of the street.
 
 ### 4.9 Database migration (written as a file, applied only to the local stack)
 
@@ -431,6 +434,9 @@ every such city.
    `property_in_active_market`.
 6. Add `property_indexable`, rebuild `sitemap_properties` on it, add a `public_cities` view for
    city pages and the city sitemap.
+7. Add `discard_home(property, user)`, callable by the service role only: it deletes a home that
+   the server created for a request that then failed (section 4.6). Added after the independent
+   verification; `DATA_MODEL.md` section 3 has its conditions.
 
 `properties.source` is free text, so the new value `'overture'` needs no schema change.
 
@@ -502,7 +508,9 @@ time and re-ran the checks after each merge.
 | **B2a** Cities | City and landing pages for any city with a home, sitemaps from `public_cities`, the data-sources page, home, footer and post-page copy |
 | **B2b** Search | Address search on the search page, the two suggestion endpoints, the suggestion box, the post form that starts from the ZIP code |
 | **B3** Addresses in no file | Claiming by typing an address (`/claim/new`), for a home whose address is in no address file, and the whole-address search finding homes that have a row when the files do not hold the address |
-| **V1** Verify | A worker that wrote none of the code: the whole of `npm run verify` on the merged branch, a review of the diff against this plan, and probes against the running site |
+| **V1** Verify | A worker that wrote none of the code: the whole of `npm run verify` on the merged branch, a review of the diff against this plan (15 questions), and 17 probes against the running site. Result: the suite passed; one bug of low severity and seven notes (6.5) |
+| **B4** No home left behind | `listings.discard_home` and its callers: a post, claim or publish that is refused after the home was created removes the home again (the bug V1 found) |
+| **B5** Search by key | A whole-address search finds a home with a row under another spelling of its street, also in a state without address files; the unit tests V1 found missing; the checks' sitemap helper fails loudly when a sitemap cannot be read |
 
 Changes from the plan's task list: **P0** and **L1** were added after approval (shared storage
 code that P1 and P2 both need; the licence document of Q4). **B2** was split in two (cities and
@@ -512,7 +520,7 @@ reviewed the merged work: an address that is in no address file could be created
 not by claiming, and item 1 of the brief says "posts or claims".
 
 Order: P0, P3 and L1 together. Then P1, P2 and E. Then B1. Then B2a and B2b together. Then B3.
-Then V1.
+Then V1. Then B4 and B5 together, for what V1 found.
 
 What I changed myself after reviewing the workers' results:
 
@@ -536,12 +544,20 @@ What I changed myself after reviewing the workers' results:
 - Four findings of the legacy-pattern scan (an array copied before sorting): one in the reader,
   three in the build scripts. After the change California was built again and compared with the
   reference build: 0 differences.
+- **The build keeps only records with a known open licence tag** (after V1's note on the licence
+  filter). The first rule left out the one tag `LicenseRef-Proprietary`; a dataset that a later
+  release adds under a new tag would have entered the monthly build unseen. In this release all
+  126,202,542 US records have one source and one of seven tags, so the output is the same:
+  California built again and compared with the reference build, 0 differences. The whole country
+  was not built again after this change.
+- One assertion of the suggestion check read the City list before the form had updated it, and
+  failed once on a busy machine. It now waits for the new ZIP's cities.
 
 ### 6.3 Budget
 
-15 of the 20 worker spawns were used: three Explore workers and one benchmark before the plan
-(three Haiku, one Sonnet), then P0, P3, L1, P2, P1, E, B1, B2a, B2b, B3 and V1 (all Sonnet). No
-Opus. No task needed a second worker.
+17 of the 20 worker spawns were used: three Explore workers and one benchmark before the plan
+(three Haiku, one Sonnet), then P0, P3, L1, P2, P1, E, B1, B2a, B2b, B3, V1, B4 and B5 (all
+Sonnet). No Opus. No task needed a second worker.
 
 ### 6.4 How it is verified
 
@@ -557,10 +573,35 @@ that build them.
 | Post or claim outside 95610: one row, indexable, in the sitemap | `post-anywhere`: post at a real address in another county: exactly one new row, the robots tag gone, the URL in the sitemap. `claim-anywhere`: one new row, still `noindex` and out of the sitemap while the claim is pending. `claim-anywhere-verified` (phase B): after verification the robots tag is gone and the URL is in the sitemap. `post-typed-file-city` and `claim-no-zip`: see 6.2 |
 | Posting or claiming at an address missing from Overture creates it | `address-not-in-files`: posting at an invented house number on a real street, and at a Honolulu address; one row each with `source = 'user'`. `claim-not-in-files`: claiming a Honolulu address by typing it at `/claim/new`: one row with `source = 'user'`, a pending claim, the page `noindex` and in no sitemap, found by a whole-address search; an address of the files typed there becomes the `overture` home; an unknown ZIP code or a missing house number creates nothing |
 | City pages for any city | `cities`: the city and landing pages of a city outside the featured list, and the sitemaps |
+| A refused request leaves no row (found by V1) | `post-refused-no-home`: a member with 10 active listings posts at a new address: the 10-listing message, the number of homes unchanged, no home created by that member. Database tests of `discard_home` (what it deletes, what it keeps, who may call it) |
 | Full-US build and upload | The build ran in Code (section 1.2). The upload waits for the bucket and the write token: section 1.4 |
 
 The Phase 1 checks that assumed one market (for example "a ZIP outside the markets is refused")
 were rewritten to the new behaviour, not deleted.
+
+### 6.5 What the independent verification found
+
+V1 ran the suite (12 of 12 steps passed), answered 15 review questions from the code and ran 17
+probes against the running site. All probes of the Done-when lines passed: bare pages are 200,
+`noindex` and in no sitemap, with the row count unchanged; another spelling redirects (308);
+hostile URLs and inputs give 404 or 400, never 500; the suggestion routes answer 120 requests a
+minute and then 429; with the address store stopped a bare page is a 500 that is not cached and the
+routes answer 503; a signed-in user cannot insert, change or delete a home through the Data API.
+
+| Finding | What was done |
+|---|---|
+| Bug, low: a post refused after the home was created left the home row behind | Fixed (B4) |
+| The whole-address unit tests did not cover a file hit together with a row, or the store being down | Tests added (B5) |
+| In a state without address files, search did not find a row under another spelling | Fixed (B5) |
+| The checks' sitemap helper passed when a sitemap could not be read | Fixed (B5) |
+| The licence filter knew only the one custom-terms tag | Changed to a list of open tags (6.2) |
+| The request limit of the suggestion routes is per server process, and requests without a proxy header share one counter | Left as is; right behind one proxy, which is what `LISTINGS_TRUSTED_PROXY_HOPS` describes. A shared counter is needed once the site runs on several instances |
+| A ZIP that crosses a state line places a typed address in the reference's state; one home typed under two ZIPs whose city lists differ can become two rows | Left as is; reasoned from the code, not reproduced |
+| A page can stay indexable for up to an hour after its listing expires by date or its claim is revoked | Left as is: the hourly page cache. Closing or pausing a listing refreshes the page at once |
+
+Not covered by any check: two requests creating the same home at the same moment over HTTP (the
+unique key and the code path for it are tested separately), and the row lock of `discard_home`
+under a concurrent insert.
 
 ## 7. R2 setup steps for you
 
