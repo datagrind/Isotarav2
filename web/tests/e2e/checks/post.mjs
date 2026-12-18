@@ -1,5 +1,5 @@
 // post: a new user posts a rental with a photo; management actions; the rules for homes a user added.
-import { cleanupUser } from '../data.mjs'
+import { cleanupUser, insertListings } from '../data.mjs'
 import { PASSWORD, SCREENS, randomId, savePng } from '../harness.mjs'
 import { h1Texts, metaValues, visibleText } from '../lib/html.mjs'
 
@@ -231,6 +231,51 @@ export default {
     })
 
     t.check('no console errors, warnings or failed requests in the posting browser', problems.length === 0, [...new Set(problems)].join(' | '))
+    await context.close()
+  },
+}
+
+// A post the database refuses must not leave the new home behind (discardHome).
+export const postRefusedNoHome = {
+  name: 'post-refused-no-home',
+  phase: 'A',
+  proves: 'a member with 10 active listings who posts at a new address is refused with the 10-listing message, and no home row is left behind: the number of homes is unchanged and none is created by that member',
+  async run(ctx, t) {
+    const user = await ctx.newUser('post-refused')
+    const home = await ctx.pickFreeHome()
+    await insertListings(ctx, Array.from({ length: 10 }, (_, index) => ({ property_id: home.id, posted_by: user.id, title: `Cap filler ${index} ${randomId(4)}` })))
+    const countHomes = async () => {
+      const { count, error } = await ctx.db.from('properties').select('id', { count: 'exact', head: true })
+      if (error) throw new Error(error.message)
+      return count
+    }
+    const street = `${10000 + Math.floor(Math.random() * 89999)} Zzyzx Test Road`
+    const before = await countHomes()
+    const { page, context, problems } = await ctx.launch()
+
+    await t.step('post a valid rental at an invented address', async () => {
+      await ctx.signIn(page, user.email, user.password, '/account/listings/new')
+      await page.waitForURL('**/account/listings/new')
+      await page.getByLabel('Street address').fill(street)
+      await page.getByLabel('ZIP code').fill('95610')
+      await page.getByLabel(/Monthly rent|Asking price/).fill('2100')
+      await page.getByLabel('Title').fill(`Refused post ${randomId(5)}`)
+      await page.getByLabel('Description').fill('A listing that the 10-listing rule refuses.')
+      await page.getByLabel('Name', { exact: true }).fill('Poster Tester')
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByRole('button', { name: 'Post listing' }).click()
+      await page.getByText(/You have 10 active listings/).first().waitFor({ timeout: 20000 })
+      t.check('the form shows the 10-listing message', (await page.getByText(/You have 10 active listings/).count()) >= 1)
+      t.check('the browser stays on the form', /\/account\/listings\/new/.test(page.url()), page.url())
+    })
+
+    await t.step('no home is left behind', async () => {
+      t.check('the number of homes is the same as before', (await countHomes()) === before, `before ${before}, after ${await countHomes()}`)
+      const mine = await ctx.db.from('properties').select('id,address_line').eq('created_by', user.id)
+      t.check('no home was created by the member', !mine.error && (mine.data ?? []).length === 0, JSON.stringify(mine))
+      t.check('the member still has exactly the 10 listings', ctx.sql(`select count(*) from listings.listings where posted_by='${user.id}'`) === '10')
+    })
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
     await context.close()
   },
 }

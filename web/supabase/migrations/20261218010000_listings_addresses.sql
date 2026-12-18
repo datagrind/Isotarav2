@@ -5,7 +5,8 @@
 -- whose addresses differ only in spelling are the same home: the address key (the address slug with
 -- common words shortened) makes that so. A page is indexable when the home has a public listing, a
 -- verified owner claim, or data from a public-records import; the views are rebuilt on that rule.
--- No table is dropped or rewritten, except that the stored generated column address_key makes
+-- A home created for a request that then fails (a refused post or claim) is removed again by
+-- listings.discard_home, which only the service role can call. No table is dropped or rewritten, except that the stored generated column address_key makes
 -- Postgres rewrite listings.properties once (the table is small).
 
 -- ---------------------------------------------------------------------------
@@ -313,3 +314,51 @@ as $$
       and (p.zip = r.zip or p.city_slug = listings.slugify(r.city))
   )
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 10. Discarding a home that a failed request created
+-- ---------------------------------------------------------------------------
+
+-- A home gets a row only when it is claimed, posted or enriched. When the server created a home for
+-- a post, claim or publish and that request is then refused (10 active listings, a database check),
+-- the server calls this function to remove the home again. It deletes only a home that the user
+-- created, from the address files or by hand, less than 10 minutes ago, and that nothing references.
+-- The home row is locked first: a concurrent insert of a listing or claim takes a key-share lock on
+-- it for its foreign-key check, so that insert has either committed already (the checks below see it
+-- and refuse) or it waits until this transaction ends. Without the lock the delete would cascade
+-- into another person's listing. Not security definer: only the service role may call it.
+create function listings.discard_home(p_property_id uuid, p_user_id uuid)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  select p.id
+    into v_id
+    from listings.properties p
+    where p.id = p_property_id
+      and p.created_by = p_user_id
+      and p.source in ('user', 'overture')
+      and p.created_at > pg_catalog.now() - interval '10 minutes'
+    for update;
+  if v_id is null then
+    return false;
+  end if;
+
+  if exists (select 1 from listings.listings where property_id = v_id)
+    or exists (select 1 from listings.owner_claims where property_id = v_id)
+    or exists (select 1 from listings.property_owner_details where property_id = v_id)
+    or exists (select 1 from listings.property_sales where property_id = v_id)
+  then
+    return false;
+  end if;
+
+  delete from listings.properties where id = v_id;
+  return true;
+end;
+$$;
+
+revoke execute on function listings.discard_home(uuid, uuid) from public, anon, authenticated;
+grant execute on function listings.discard_home(uuid, uuid) to service_role;

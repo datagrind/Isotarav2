@@ -10,7 +10,8 @@ import { createServerSupabase } from '../../supabase/server.ts'
 import { createServiceClient } from '../../supabase/service.ts'
 import { getUser } from '../../supabase/session.ts'
 import { getClaimForProperty, getOwnerDetails, dbErrorMessage } from '../account/claims.ts'
-import { findOrCreateHome } from '../homes.ts'
+import { discardHome, findOrCreateHome } from '../homes.ts'
+import type { HomeDeps } from '../homes.ts'
 import { homeDeps } from '../homes-server.ts'
 import { getPropertyById } from '../queries.ts'
 import { revalidateHome } from '../revalidate.ts'
@@ -31,7 +32,12 @@ function propertyIdOf(form: FormData): string {
  * user's own client, so row-level security applies. `homeCreated` is true when this request made the
  * home row: the cached bare page of that address must then be replaced, whatever the claim's status.
  */
-async function claimHome(userId: string, property: Property, homeCreated: boolean): Promise<FormState> {
+async function claimHome(
+  userId: string,
+  home: { property: Property; created: boolean },
+  deps: HomeDeps | null,
+): Promise<FormState> {
+  const { property, created: homeCreated } = home
   const supabase = await createServerSupabase()
   // Only the home and the user: the database sets the status to pending.
   const { data, error } = await supabase
@@ -41,6 +47,7 @@ async function claimHome(userId: string, property: Property, homeCreated: boolea
     .single()
 
   if (error && error.code !== '23505') {
+    if (deps) await discardHome(deps, home)
     return { ok: false, message: dbErrorMessage(error, 'We could not record your claim. Try again in a moment.') }
   }
 
@@ -72,7 +79,7 @@ export async function createClaim(_prev: FormState, form: FormData): Promise<For
   const property = await getPropertyById(propertyId)
   if (!property) return { ok: false, message: 'We could not find that home. Go back and try again.' }
 
-  return claimHome(user.id, property, false)
+  return claimHome(user.id, { property, created: false }, null)
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -102,7 +109,8 @@ export async function createClaimAt(_prev: FormState, form: FormData): Promise<F
     if (!/^\d{5}$/.test(zip)) return { ok: false, errors: { zip: 'Enter the 5-digit ZIP code.' }, values: { zip } }
   }
 
-  const home = await findOrCreateHome(homeDeps(user.id), {
+  const deps = homeDeps(user.id)
+  const home = await findOrCreateHome(deps, {
     addressLine: hit.addressLine,
     unit: null,
     zip,
@@ -114,7 +122,7 @@ export async function createClaimAt(_prev: FormState, form: FormData): Promise<F
       ? { ok: false, errors: { zip: home.message }, values: { zip } }
       : { ok: false, message: home.message, values: { zip } }
   }
-  return claimHome(user.id, home.property, home.created)
+  return claimHome(user.id, home, deps)
 }
 
 /** "Claim a home by its address": the address is typed; the server finds or creates the home, then the claim. */
@@ -128,13 +136,14 @@ export async function createClaimTyped(_prev: FormState, form: FormData): Promis
   const address = validateAddress(raw)
   if (!address.ok) return { ok: false, message: 'Fix the highlighted fields and try again.', errors: address.errors, values }
 
-  const home = await findOrCreateHome(homeDeps(user.id), { ...address.value })
+  const deps = homeDeps(user.id)
+  const home = await findOrCreateHome(deps, { ...address.value })
   if (!home.ok) {
     return home.field
       ? { ok: false, message: 'Fix the highlighted fields and try again.', errors: { [home.field]: home.message }, values }
       : { ok: false, message: home.message, values }
   }
-  return claimHome(user.id, home.property, home.created)
+  return claimHome(user.id, home, deps)
 }
 
 const FEATURE_ECHO = ['description', 'beds', 'baths', 'sqft', 'features'] as const

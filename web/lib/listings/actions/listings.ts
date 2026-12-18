@@ -7,7 +7,7 @@ import { redirect } from 'next/navigation'
 import { createServerSupabase } from '../../supabase/server.ts'
 import { requireUser } from '../../supabase/session.ts'
 import { getListingContact, listingErrorMessage, renewedExpiry } from '../account/listings.ts'
-import { findOrCreateHome } from '../homes.ts'
+import { discardHome, findOrCreateHome } from '../homes.ts'
 import { homeDeps } from '../homes-server.ts'
 import { revalidateHome } from '../revalidate.ts'
 import { isUuid, newShortId } from '../slug.ts'
@@ -47,7 +47,8 @@ export async function createListing(_prev: FormState, form: FormData): Promise<F
   // The post form may carry the place of the address it was prefilled from; the server checks it.
   const state = String(raw.state ?? '').trim()
   const citySlug = String(raw.city_slug ?? '').trim()
-  const home = await findOrCreateHome(homeDeps(user.id), {
+  const deps = homeDeps(user.id)
+  const home = await findOrCreateHome(deps, {
     ...address.value,
     state: /^[A-Za-z]{2}$/.test(state) ? state : null,
     citySlug: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(citySlug) ? citySlug : null,
@@ -91,6 +92,7 @@ export async function createListing(_prev: FormState, form: FormData): Promise<F
     result = await insert(shortId)
   }
   if (result.error || !result.data) {
+    await discardHome(deps, home)
     return { ok: false, message: listingErrorMessage(result.error, FAILED), values }
   }
   const created = result.data as Listing
@@ -104,6 +106,7 @@ export async function createListing(_prev: FormState, form: FormData): Promise<F
   if (contactError) {
     // No listing without a way to reach its poster.
     await supabase.from('listings').delete().eq('id', created.id)
+    await discardHome(deps, home)
     return { ok: false, message: listingErrorMessage(contactError, FAILED), values }
   }
 

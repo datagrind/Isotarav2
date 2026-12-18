@@ -290,3 +290,102 @@ describe('rls 08: Isotara listings compare addresses by key', () => {
     assert.equal(accepted.error, null, 'the same city, the file ZIP differs')
   })
 })
+
+describe('rls 08: discard_home', () => {
+  const discard = (propertyId: string, userId: string) => service.rpc('discard_home', { p_property_id: propertyId, p_user_id: userId })
+  const exists = async (id: string) => {
+    const { data, error } = await service.from('properties').select('id').eq('id', id)
+    assert.equal(error, null)
+    return (data ?? []).length === 1
+  }
+  /** A fresh home created for a fresh user, the way the server creates it. */
+  async function freshHome(overrides: Record<string, unknown> = {}) {
+    const user = await fx.user('discard')
+    const home = await ok({ created_by: user.id, ...overrides })
+    return { user, home }
+  }
+
+  test('10. a fresh home of that user with nothing on it is deleted and the function says true', async () => {
+    const { user, home } = await freshHome()
+    const { data, error } = await discard(home.id, user.id)
+    assert.equal(error, null)
+    assert.equal(data, true)
+    assert.equal(await exists(home.id), false)
+
+    const overture = await freshHome({ source: 'overture' })
+    assert.equal((await discard(overture.home.id, overture.user.id)).data, true, 'an overture home too')
+    assert.equal(await exists(overture.home.id), false)
+  })
+
+  test('10. a home of another user is kept', async () => {
+    const { home } = await freshHome()
+    const other = await fx.user('discard-other')
+    const { data, error } = await discard(home.id, other.id)
+    assert.equal(error, null)
+    assert.equal(data, false)
+    assert.equal(await exists(home.id), true)
+  })
+
+  test('10. a home whose source is neither user nor overture is kept', async () => {
+    const { user, home } = await freshHome({
+      source: 'import',
+      source_ref: `rls-${rand(10)}`,
+      city_slug: 'san-diego',
+      address_slug: `discard-${rand(10)}`,
+    })
+    assert.equal((await discard(home.id, user.id)).data, false)
+    assert.equal(await exists(home.id), true)
+  })
+
+  test('10. a home with a listing, a claim or a sale is kept', async () => {
+    const withListing = await freshHome()
+    await fx.listing(withListing.home.id, withListing.user.id)
+    assert.equal((await discard(withListing.home.id, withListing.user.id)).data, false, 'listing')
+    assert.equal(await exists(withListing.home.id), true)
+
+    const withClaim = await freshHome()
+    const claim = await service.from('owner_claims').insert({ property_id: withClaim.home.id, user_id: withClaim.user.id }).select('id').single()
+    assert.equal(claim.error, null)
+    assert.equal((await discard(withClaim.home.id, withClaim.user.id)).data, false, 'claim')
+    assert.equal(await exists(withClaim.home.id), true)
+
+    const withDetails = await freshHome()
+    const claimRow = await service.from('owner_claims').insert({ property_id: withDetails.home.id, user_id: withDetails.user.id }).select('id').single()
+    assert.equal(claimRow.error, null)
+    const details = await service.from('property_owner_details').insert({ claim_id: claimRow.data!.id, description: 'Details' })
+    assert.equal(details.error, null)
+    assert.equal((await discard(withDetails.home.id, withDetails.user.id)).data, false, 'owner details (and claim)')
+    assert.equal(await exists(withDetails.home.id), true)
+
+    const withSale = await freshHome()
+    const sale = await service.from('property_sales').insert({ property_id: withSale.home.id, sale_date: '2020-01-01', source: 'rls' })
+    assert.equal(sale.error, null)
+    assert.equal((await discard(withSale.home.id, withSale.user.id)).data, false, 'sale')
+    assert.equal(await exists(withSale.home.id), true)
+  })
+
+  test('10. a home older than 10 minutes is kept', async () => {
+    const { user, home } = await freshHome()
+    const aged = await service.from('properties').update({ created_at: new Date(Date.now() - 11 * 60_000).toISOString() }).eq('id', home.id)
+    assert.equal(aged.error, null)
+    assert.equal((await discard(home.id, user.id)).data, false)
+    assert.equal(await exists(home.id), true)
+  })
+
+  test('10. an id that does not exist gives false', async () => {
+    const { data, error } = await discard('00000000-0000-4000-8000-000000000000', alice.id)
+    assert.equal(error, null)
+    assert.equal(data, false)
+  })
+
+  test('10. neither anon nor a signed-in user can call it', async () => {
+    const { user, home } = await freshHome()
+    const asAnon = await anon.rpc('discard_home', { p_property_id: home.id, p_user_id: user.id })
+    assert.ok(asAnon.error, 'anon is refused')
+    assert.match(asAnon.error!.message, /permission denied/i)
+    const asUser = await user.client.rpc('discard_home', { p_property_id: home.id, p_user_id: user.id })
+    assert.ok(asUser.error, 'a signed-in user is refused')
+    assert.match(asUser.error!.message, /permission denied/i)
+    assert.equal(await exists(home.id), true)
+  })
+})

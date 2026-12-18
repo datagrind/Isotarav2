@@ -2,6 +2,8 @@
 // address from the address files (or, for an address the files do not have, from the ZIP reference)
 // and inserts the row with the service-role client on behalf of the signed-in person, who is named in
 // created_by. Everything the function needs is passed in, so it runs under plain Node in tests.
+// A home made for a request that then fails is removed again by discardHome (the database function
+// listings.discard_home), so a refused post, claim or publish leaves no row behind.
 // Nothing here is a server action; the callers (posting, claiming, publishing) are.
 
 import { listingErrorMessage } from './account/listings.ts'
@@ -200,4 +202,23 @@ export async function findOrCreateHome(deps: HomeDeps, input: HomeInput): Promis
     return { ok: false, field: 'address_line', message: listingErrorMessage(error, 'We could not add that address. Check it and try again.') }
   }
   return { ok: false, field: null, message: 'We could not add that address. Check it and try again.' }
+}
+
+/**
+ * Removes the home that findOrCreateHome created for a request that then failed. Does nothing (and
+ * asks the database nothing) when the home already existed. The database deletes it only while it
+ * is new, was created by this user and nothing references it. Never throws; true only when the
+ * database answered that it deleted the row.
+ */
+export async function discardHome(deps: HomeDeps, home: { property: Property; created: boolean }): Promise<boolean> {
+  if (!home.created) return false
+  try {
+    const { data, error } = await deps.service.rpc('discard_home', {
+      p_property_id: home.property.id,
+      p_user_id: deps.userId,
+    })
+    return !error && data === true
+  } catch {
+    return false
+  }
 }
