@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AddressHit } from '../../lib/listings/addresses/index.ts'
 import { addressKey } from '../../lib/listings/addresses/key.ts'
-import { findOrCreateHome } from '../../lib/listings/homes.ts'
+import { discardHome, findOrCreateHome } from '../../lib/listings/homes.ts'
 import type { HomeDeps, HomeInput } from '../../lib/listings/homes.ts'
+import type { Property } from '../../lib/listings/types.ts'
 
 type Query = { table: string; op: 'select' | 'insert'; filters: [string, string, unknown][]; row: Record<string, unknown> | null }
 type Reply = { data: unknown; error: { code?: string; message?: string } | null }
@@ -267,4 +268,50 @@ test('with no address store, a Phase 1 market row supplies the ZIP', async () =>
   const configured = deps({ zip: null, configured: true, handlers: { 'markets.select': () => ok([market]) } })
   const unknown = await findOrCreateHome(configured.deps, input({ zip: '95610' }))
   assert.equal(unknown.ok, false, 'markets are read only when the store is off')
+})
+
+/** A service whose rpc is recorded and answered by `answer`. */
+function rpcService(answer: () => Reply | Promise<Reply>) {
+  const calls: { fn: string; args: unknown }[] = []
+  const service = {
+    from() {
+      throw new Error('discardHome must not read or write a table')
+    },
+    rpc(fn: string, args: unknown) {
+      calls.push({ fn, args })
+      return Promise.resolve(answer())
+    },
+  }
+  return { deps: { service, userId: 'user-1' } as unknown as HomeDeps, calls }
+}
+
+const home = (created: boolean) => ({ property: { id: 'home-1' } as Property, created })
+
+test('discardHome: a home that already existed makes no query and returns false', async () => {
+  const t = rpcService(() => ok(true))
+  assert.equal(await discardHome(t.deps, home(false)), false)
+  assert.equal(t.calls.length, 0)
+})
+
+test('discardHome: a created home is discarded with one call of discard_home for the home and the user', async () => {
+  const t = rpcService(() => ok(true))
+  assert.equal(await discardHome(t.deps, home(true)), true)
+  assert.deepEqual(t.calls, [{ fn: 'discard_home', args: { p_property_id: 'home-1', p_user_id: 'user-1' } }])
+
+  const kept = rpcService(() => ok(false))
+  assert.equal(await discardHome(kept.deps, home(true)), false, 'the database refused to delete')
+  assert.equal(kept.calls.length, 1)
+})
+
+test('discardHome: an error answer and a thrown exception both give false without throwing', async () => {
+  const failed = rpcService(() => ({ data: null, error: { code: '42501', message: 'permission denied' } }))
+  assert.equal(await discardHome(failed.deps, home(true)), false)
+
+  const thrown = rpcService(() => {
+    throw new Error('network down')
+  })
+  assert.equal(await discardHome(thrown.deps, home(true)), false)
+
+  const rejected = rpcService(() => Promise.reject(new Error('rejected')))
+  assert.equal(await discardHome(rejected.deps, home(true)), false)
 })

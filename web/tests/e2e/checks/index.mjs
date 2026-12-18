@@ -4,7 +4,7 @@ import jsonld from './jsonld.mjs'
 import sitemaps from './sitemaps.mjs'
 import search from './search.mjs'
 import claim from './claim.mjs'
-import post from './post.mjs'
+import post, { postRefusedNoHome } from './post.mjs'
 import publish from './publish.mjs'
 import hardening from './hardening.mjs'
 import layout from './layout.mjs'
@@ -14,4 +14,4 @@ import { addressChecks } from './addresses.mjs'
 import cities from './cities.mjs'
 import suggest from './suggest.mjs'
 
-export const checks = [ssr, jsonld, sitemaps, search, claim, post, publish, hardening, layout, sitemapsIndexed, claimAutoVerify, ...addressChecks, cities, suggest]
+export const checks = [ssr, jsonld, sitemaps, search, claim, post, postRefusedNoHome, publish, hardening, layout, sitemapsIndexed, claimAutoVerify, ...addressChecks, cities, suggest]

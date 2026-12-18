@@ -12,7 +12,7 @@ import {
   rentalTitle,
   renewedExpiry,
 } from '../account/listings.ts'
-import { findOrCreateHome } from '../homes.ts'
+import { discardHome, findOrCreateHome } from '../homes.ts'
 import { homeDeps } from '../homes-server.ts'
 import { revalidateHome } from '../revalidate.ts'
 import { newShortId, slugify } from '../slug.ts'
@@ -65,7 +65,8 @@ export async function publishManagedRental(form: FormData): Promise<void> {
   const rental = await createSupabaseManagedRentalSource(supabase).get(user.id, sourceRef)
   if (!rental) done({ error: 'notfound' })
 
-  const home = await findOrCreateHome(homeDeps(user.id), {
+  const deps = homeDeps(user.id)
+  const home = await findOrCreateHome(deps, {
     addressLine: rental.address_line.trim(),
     unit: rental.unit_label?.trim() || null,
     zip: rental.zip,
@@ -74,6 +75,11 @@ export async function publishManagedRental(form: FormData): Promise<void> {
   })
   if (!home.ok) done({ error: 'home' })
   const property: Property = home.property
+  // A failure from here on removes the home again when this request made it (and nothing uses it).
+  const fail = async (error: string): Promise<never> => {
+    await discardHome(deps, home)
+    return done({ error })
+  }
 
   let listing = await findIsotaraListing(supabase, user.id, sourceRef)
   let created = false
@@ -90,7 +96,7 @@ export async function publishManagedRental(form: FormData): Promise<void> {
 
   if (listing) {
     const result = await reactivate(listing)
-    if (result.error || !result.listing) done({ error: result.error?.code === '23514' ? 'cap' : 'failed' })
+    if (result.error || !result.listing) return fail(result.error?.code === '23514' ? 'cap' : 'failed')
     listing = result.listing
   } else {
     const insert = (shortId: string) =>
@@ -120,7 +126,7 @@ export async function publishManagedRental(form: FormData): Promise<void> {
       raced = await findIsotaraListing(supabase, user.id, sourceRef)
       if (raced) {
         const again = await reactivate(raced)
-        if (again.error || !again.listing) done({ error: 'failed' })
+        if (again.error || !again.listing) return fail('failed')
         raced = again.listing
       } else {
         result = await insert(newShortId())
@@ -131,7 +137,7 @@ export async function publishManagedRental(form: FormData): Promise<void> {
     } else {
       if (result.error || !result.data) {
         const message = listingErrorMessage(result.error, '')
-        done({ error: message.startsWith('You have 10') ? 'cap' : 'failed' })
+        return fail(message.startsWith('You have 10') ? 'cap' : 'failed')
       }
       listing = result.data as Listing
       created = true
@@ -147,7 +153,7 @@ export async function publishManagedRental(form: FormData): Promise<void> {
       : { error: { code: 'none', message: 'no account email' } }
     if (error) {
       if (created) await supabase.from('listings').delete().eq('id', listing.id)
-      done({ error: 'contact' })
+      return fail('contact')
     }
   }
 
