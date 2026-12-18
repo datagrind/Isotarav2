@@ -3,7 +3,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { House, KeyRound, Tag } from 'lucide-react'
+import { House, KeyRound, MapPin, Tag } from 'lucide-react'
 import { cityCounts, combosWithListings } from '@/components/listings/browse/data'
 import { LandingLinks } from '@/components/listings/browse/LandingLinks'
 import { ListingGrid } from '@/components/listings/browse/ListingGrid'
@@ -16,9 +16,10 @@ import { Empty, Header } from '@/components/ui/ui'
 import { PAGE_SIZE } from '@/lib/listings/config'
 import { formatStreet, plural } from '@/lib/listings/format'
 import { breadcrumbJsonLd, itemListJsonLd } from '@/lib/listings/jsonld'
-import { getMarketByCity, listProperties, searchListings } from '@/lib/listings/queries'
+import { getCity } from '@/lib/listings/cities'
+import { listProperties, searchListings } from '@/lib/listings/queries'
 import type { LandingCombo } from '@/lib/listings/types'
-import { cityPath, landingPath, postPath, propertyPath } from '@/lib/listings/urls'
+import { cityPath, dataSourcesPath, landingPath, postPath, propertyPath } from '@/lib/listings/urls'
 
 type Props = {
   params: Promise<{ state: string; city: string }>
@@ -36,14 +37,14 @@ function pageHref(base: string, page: number): string {
   return page <= 1 ? base : `${base}?page=${page}`
 }
 
-async function market(state: string, city: string) {
+async function loadCity(state: string, city: string) {
   if (state !== state.toLowerCase() || city !== city.toLowerCase()) return null
-  return getMarketByCity(state, city)
+  return getCity(state, city)
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { state, city } = await params
-  const found = await market(state, city)
+  const found = await loadCity(state, city)
   if (!found) return { robots: { index: false, follow: false } }
   const page = pageParam((await searchParams).page)
   const label = `${found.city}, ${found.state}`
@@ -51,12 +52,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title: `Homes in ${label}: rentals, homes for sale and home facts`,
     description: `Rentals and homes for sale by owner in ${label}, and a public page for every home with the facts on record.`,
     path: pageHref(cityPath(found), Math.max(page, 1)),
+    noindex: found.indexableCount === 0,
   })
 }
 
 export default async function CityPage({ params, searchParams }: Props) {
   const { state, city } = await params
-  const found = await market(state, city)
+  const found = await loadCity(state, city)
   if (!found) notFound()
   const page = pageParam((await searchParams).page)
   if (page === 0) notFound()
@@ -90,11 +92,15 @@ export default async function CityPage({ params, searchParams }: Props) {
       { name: 'Home', path: '/' },
       { name: label, path: base },
     ]),
-    itemListJsonLd({
-      name: `Homes in ${label}`,
-      path: pageHref(base, page),
-      items: homes.rows.map((home) => ({ name: formatStreet(home), path: propertyPath(home) })),
-    }),
+    ...(homes.rows.length > 0
+      ? [
+          itemListJsonLd({
+            name: `Homes in ${label}`,
+            path: pageHref(base, page),
+            items: homes.rows.map((home) => ({ name: formatStreet(home), path: propertyPath(home) })),
+          }),
+        ]
+      : []),
   ]
 
   return (
@@ -109,16 +115,32 @@ export default async function CityPage({ params, searchParams }: Props) {
 
       <section className="ls-section" aria-label="Counts">
         <div className="stat-grid">
-          <div className="card stat">
-            <span className="stat-label">
-              <span className="tile-icon mint">
-                <House size={19} aria-hidden="true" />
+          {homes.total > 0 && (
+            <div className="card stat">
+              <span className="stat-label">
+                <span className="tile-icon mint">
+                  <House size={19} aria-hidden="true" />
+                </span>
+                Homes on record
               </span>
-              Homes on record
-            </span>
-            <span className="stat-value">{homes.total.toLocaleString('en-US')}</span>
-            <span className="stat-foot">From public parcel data</span>
-          </div>
+              <span className="stat-value">{homes.total.toLocaleString('en-US')}</span>
+              <span className="stat-foot">From public records</span>
+            </div>
+          )}
+          {found.addressCount !== null && (
+            <div className="card stat">
+              <span className="stat-label">
+                <span className="tile-icon violet">
+                  <MapPin size={19} aria-hidden="true" />
+                </span>
+                Addresses
+              </span>
+              <span className="stat-value">{found.addressCount.toLocaleString('en-US')}</span>
+              <span className="stat-foot">
+                <Link href={dataSourcesPath}>From open address data</Link>
+              </span>
+            </div>
+          )}
           <div className="card stat">
             <span className="stat-label">
               <span className="tile-icon sky">
@@ -183,25 +205,40 @@ export default async function CityPage({ params, searchParams }: Props) {
         <LandingLinks market={found} label={`Homes for sale in ${label}`} items={ladder('sale')} />
       </section>
 
-      <section className="ls-section ls-deferred" aria-labelledby="ls-all">
-        <h2 id="ls-all">All homes</h2>
-        <p className="ls-lede">
-          {plural(homes.total, 'home')} on record in {found.city}
-          {pageCount > 1 ? `. Page ${page} of ${pageCount}.` : '.'}
-        </p>
-        {homes.rows.length > 0 ? (
+      {homes.total > 0 ? (
+        <section className="ls-section ls-deferred" aria-labelledby="ls-all">
+          <h2 id="ls-all">All homes</h2>
+          <p className="ls-lede">
+            {plural(homes.total, 'home')} on record in {found.city}
+            {pageCount > 1 ? `. Page ${page} of ${pageCount}.` : '.'}
+          </p>
           <div className="ls-cards">
             {homes.rows.map((home) => (
               <PropertyCard key={home.id} property={home} />
             ))}
           </div>
-        ) : (
-          <div className="card">
-            <Empty title="No homes on record yet" detail="Homes appear here once public parcel data is imported." />
-          </div>
-        )}
-        <Pagination page={page} pageCount={pageCount} hrefFor={(n) => pageHref(base, n)} />
-      </section>
+          <Pagination page={page} pageCount={pageCount} hrefFor={(n) => pageHref(base, n)} />
+        </section>
+      ) : (
+        <section className="ls-section" aria-labelledby="ls-find">
+          <h2 id="ls-find">Find a home by its address</h2>
+          <p className="ls-lede">Every address in {found.city} has a page. Enter a street address to open it.</p>
+          <search>
+            <form className="card ls-find-address" action="/search" method="get" aria-labelledby="ls-find">
+              <input type="hidden" name="city" value={label} />
+              <div className="field">
+                <label htmlFor="ls-find-q">Street address</label>
+                <input id="ls-find-q" type="text" name="q" autoComplete="off" maxLength={100} required />
+              </div>
+              <div className="actions">
+                <button type="submit" className="btn primary">
+                  Search
+                </button>
+              </div>
+            </form>
+          </search>
+        </section>
+      )}
     </div>
   )
 }

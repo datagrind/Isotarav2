@@ -1,16 +1,17 @@
 // "List your home free": what a listing includes, what it costs (nothing), how long it stays up,
-// and where Isotara Listings is live. Static, revalidated hourly, indexable.
+// and where you can list. Static, revalidated hourly, indexable.
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CalendarClock, Camera, Home, Mail, Tag, Wallet } from 'lucide-react'
-import { activeCities, settle } from '@/components/listings/browse/data'
+import { settle } from '@/components/listings/browse/data'
 import { pageMetadata } from '@/components/listings/browse/meta'
 import { Breadcrumbs } from '@/components/site/Breadcrumbs'
 import { JsonLd } from '@/components/site/JsonLd'
 import Neighborhood from '@/components/site/Neighborhood'
 import { LISTING_TTL_DAYS, MAX_PHOTOS } from '@/lib/listings/config'
+import { browseCities } from '@/lib/listings/cities'
+import type { City } from '@/lib/listings/cities'
 import { breadcrumbJsonLd } from '@/lib/listings/jsonld'
-import type { Market } from '@/lib/listings/types'
 import { cityPath, isotaraPublishPath, newListingPath, postPath } from '@/lib/listings/urls'
 
 export const revalidate = 3600
@@ -30,7 +31,7 @@ const INCLUDES = [
 ]
 
 export default async function PostPage() {
-  const cities = await settle(() => activeCities(), [] as Market[])
+  const cities = await settle(() => browseCities(12), [] as City[])
 
   return (
     <div className="ls-container ls-page">
@@ -92,22 +93,23 @@ export default async function PostPage() {
         </section>
 
         <section className="ls-section" aria-labelledby="where-title">
-          <h2 id="where-title">Where Isotara Listings is live</h2>
-          {cities.length > 0 ? (
+          <h2 id="where-title">Where you can list</h2>
+          <p className="ls-lede">
+            You can list a home at any US address. If we do not have the address yet, it is added when you post.
+          </p>
+          {cities.length > 0 && (
             <>
-              <p className="ls-lede">Isotara Listings is live in these cities for now. Listings must be at an address in one of them.</p>
+              <p className="ls-lede">Cities with listings now:</p>
               <ul className="ls-row ls-city-list">
-                {cities.map((market) => (
-                  <li key={`${market.state}-${market.city_slug}`}>
-                    <Link className="btn" href={cityPath(market)}>
-                      {market.city}, {market.state}
+                {cities.map((city) => (
+                  <li key={`${city.state}-${city.city_slug}`}>
+                    <Link className="btn" href={cityPath(city)}>
+                      {city.city}, {city.state}
                     </Link>
                   </li>
                 ))}
               </ul>
             </>
-          ) : (
-            <p className="ls-lede">We are opening city by city. Start a listing to see where Isotara Listings is live.</p>
           )}
         </section>
 

@@ -27,6 +27,14 @@ export interface Manifest {
 /** `[state, county code, county name, [[city slug, city name], …]]` */
 export type ZipEntry = [string, string, string, [string, string][]]
 
+/** The parts of `index.json` the site reads (ADDRESS_FILES.md section 6). */
+export interface AddressIndexFile {
+  release?: unknown
+  built_at?: unknown
+  totals?: { addresses?: unknown }
+  sources?: Record<string, unknown>
+}
+
 export const POINTER_TTL_MS = 10 * 60 * 1000
 /** After a failed re-read of current.json the last good value is kept this long before the next try. */
 export const POINTER_RETRY_MS = 30 * 1000
@@ -44,6 +52,8 @@ let clock: () => number = Date.now
 
 interface Pointer {
   release: string | null
+  /** The ACS year named by current.json (`acs`), or null. */
+  acs: string | null
   until: number
 }
 let pointer: Pointer | null = null
@@ -51,6 +61,7 @@ let pointerLoad: Promise<Pointer> | null = null
 
 const manifests = new Map<string, Promise<Manifest | null>>()
 const zipFiles = new Map<string, Promise<Record<string, ZipEntry> | null>>()
+const indexes = new Map<string, Promise<AddressIndexFile | null>>()
 
 function open(): Runtime {
   if (runtime) return runtime
@@ -97,6 +108,7 @@ export function resetStoreCaches(): void {
   pointerLoad = null
   manifests.clear()
   zipFiles.clear()
+  indexes.clear()
   clock = Date.now
 }
 
@@ -162,19 +174,25 @@ function cached<T>(map: Map<string, Promise<T>>, key: string, load: () => Promis
  * minutes; while a re-read fails the last good value stays in use. Null when the store is off.
  */
 export async function currentRelease(): Promise<string | null> {
+  return (await currentPointer())?.release ?? null
+}
+
+/** The fields of current.json the site uses, cached like `currentRelease`. Null when the store is off. */
+export async function currentPointer(): Promise<{ release: string | null; acs: string | null } | null> {
   const client = storeClient()
   if (!client) return null
   const at = clock()
-  if (pointer && pointer.until > at) return pointer.release
+  if (pointer && pointer.until > at) return pointer
   if (!pointerLoad) {
     const previous = pointer
     const load = (async (): Promise<Pointer> => {
       try {
-        const file = await readJson<{ addresses?: unknown }>(client, 'current.json')
+        const file = await readJson<{ addresses?: unknown; acs?: unknown }>(client, 'current.json')
         const release = file && typeof file.addresses === 'string' && file.addresses ? file.addresses : null
-        return { release, until: clock() + POINTER_TTL_MS }
+        const acs = file && typeof file.acs === 'string' && file.acs ? file.acs : null
+        return { release, acs, until: clock() + POINTER_TTL_MS }
       } catch (error) {
-        if (previous) return { release: previous.release, until: clock() + POINTER_RETRY_MS }
+        if (previous) return { release: previous.release, acs: previous.acs, until: clock() + POINTER_RETRY_MS }
         throw toStoreError(error)
       }
     })()
@@ -188,6 +206,7 @@ export async function currentRelease(): Promise<string | null> {
           if (pointer && pointer.release !== value.release) {
             manifests.clear()
             zipFiles.clear()
+            indexes.clear()
           }
           pointer = value
         }
@@ -196,7 +215,7 @@ export async function currentRelease(): Promise<string | null> {
       settle,
     )
   }
-  return (await pointerLoad).release
+  return await pointerLoad
 }
 
 export function releasePrefix(release: string): string {
@@ -223,4 +242,15 @@ export async function loadZipFile(release: string, zip3: string): Promise<Record
   return cached(zipFiles, `${release}/${zip3}`, () =>
     readJson<Record<string, ZipEntry>>(client, `${releasePrefix(release)}/zips/zip3=${zip3}.json`),
   )
+}
+
+/** The `index.json` of a release, or null when the file does not exist. */
+export async function loadIndexFile(release: string): Promise<AddressIndexFile | null> {
+  const client = storeClient()
+  if (!client) return null
+  return cached(indexes, release, async () => {
+    const file = await readJson<AddressIndexFile>(client, `${releasePrefix(release)}/index.json`)
+    if (file !== null && (typeof file !== 'object' || Array.isArray(file))) throw new AddressStoreError('The address files could not be read.')
+    return file
+  })
 }

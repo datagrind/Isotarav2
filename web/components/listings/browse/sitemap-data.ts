@@ -1,29 +1,34 @@
 // What the sitemaps list. Server only; reads through lib/listings/queries.ts.
-import { activeCities, cityCounts, combosWithListings } from './data'
+import { cityCounts, combosWithListings } from './data'
 import { SITEMAP_CHUNK, indexSample } from '@/lib/listings/config'
+import { listCitiesWithHomes } from '@/lib/listings/cities'
 import { sitemapCounts, sitemapEntries } from '@/lib/listings/queries'
-import { chunkCount, type SitemapEntry } from '@/lib/listings/sitemap'
-import { absoluteUrl, cityPath, landingPath, postPath, propertyPath } from '@/lib/listings/urls'
+import { chunkCount, lastmodValue, type SitemapEntry } from '@/lib/listings/sitemap'
+import { absoluteUrl, cityPath, dataSourcesPath, landingPath, postPath, propertyPath } from '@/lib/listings/urls'
 
-/** The home page, the posting page and each live city page. */
+/** The home page, the posting page, the data-sources page and each city page that has an indexable home. */
 export async function staticEntries(): Promise<SitemapEntry[]> {
-  const cities = await activeCities()
+  const cities = (await listCitiesWithHomes()).filter((city) => city.indexableCount > 0)
   return [
     { loc: absoluteUrl('/') },
     { loc: absoluteUrl(postPath) },
-    ...cities.map((market) => ({ loc: absoluteUrl(cityPath(market)) })),
+    { loc: absoluteUrl(dataSourcesPath) },
+    ...cities.slice(0, SITEMAP_CHUNK).map((city) => ({
+      loc: absoluteUrl(cityPath(city)),
+      lastmod: lastmodValue(city.lastmod),
+    })),
   ]
 }
 
-/** Landing pages with at least one listing. Pages with none are left out (they are noindex). */
+/** Landing pages with at least one listing, in every city that has a listing. Pages with none are left out (they are noindex). */
 export async function landingEntries(): Promise<SitemapEntry[]> {
-  const cities = await activeCities()
+  const cities = (await listCitiesWithHomes()).filter((city) => city.listingCount > 0)
   const entries: SitemapEntry[] = []
-  for (const market of cities) {
-    const counts = await cityCounts(market.state, market.city_slug)
+  for (const city of cities) {
+    const counts = await cityCounts(city.state, city.city_slug)
     for (const kind of ['rent', 'sale'] as const) {
       for (const { combo } of combosWithListings(kind, counts)) {
-        entries.push({ loc: absoluteUrl(landingPath(market, combo)) })
+        entries.push({ loc: absoluteUrl(landingPath(city, combo)) })
       }
     }
   }

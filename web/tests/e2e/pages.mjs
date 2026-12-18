@@ -5,6 +5,7 @@
 import { BED_BUCKETS, PAGE_SIZE, PRICE_BANDS } from '../../lib/listings/config.ts'
 import { formatDate, formatMoney, formatPrice, formatStreet } from '../../lib/listings/format.ts'
 import { residenceType } from '../../lib/listings/jsonld.ts'
+import { addressStoreConfigured, getCityInfo } from '../../lib/listings/addresses/index.ts'
 
 /**
  * Every indexable page carries at least one JSON-LD block. `/search` is the one page in the list
@@ -60,9 +61,14 @@ export async function pageSpecs(ctx) {
   const cityLabel = `${city.city}, ${city.state}`
   const cityBase = `/${city.state.toLowerCase()}/${city.slug}`
 
-  const homes = await ctx.db.from('properties').select('id', { count: 'exact', head: true }).eq('state', city.state).eq('city_slug', city.slug).neq('source', 'user')
+  // The homes the city page lists: those from public records (not `user`, not `overture`).
+  const homes = await ctx.db.from('properties').select('id', { count: 'exact', head: true }).eq('state', city.state).eq('city_slug', city.slug).not('source', 'in', '(user,overture)')
   if (homes.error) throw new Error(homes.error.message)
   const totalHomes = homes.count ?? 0
+  // The city page is indexable only when the city has an indexable home (sample homes count only when sample indexing is on).
+  const cityRow = PAGE_ERROR(await ctx.db.from('public_cities').select('*').eq('state', city.state).eq('city_slug', city.slug).single())
+  const cityIndexable = cityRow.indexable_count + (ctx.indexSample ? cityRow.sample_indexable_count : 0) > 0
+  const addressCount = addressStoreConfigured() ? ((await getCityInfo(city.state, city.slug).catch(() => null))?.addresses ?? null) : null
 
   // Sale rows of a home, for the table
   const salesOf = async (propertyId) =>
@@ -82,7 +88,7 @@ export async function pageSpecs(ctx) {
     base({
       id: 'home',
       path: '/',
-      h1: `Find a home in ${city.city}`,
+      h1: 'Find your next home',
       canonical: origin,
       contains: ['Newest rentals', 'Newest homes for sale', 'Browse by city', cityLabel, 'List your home free', 'Are you the owner?', ...sampleCards],
       jsonld: { requireTypes: ['Organization', 'WebSite'], forbidTypes: ['RealEstateListing', 'Offer'] },
@@ -97,7 +103,17 @@ export async function pageSpecs(ctx) {
       path: cityBase,
       h1: `Homes in ${cityLabel}`,
       canonical: origin + cityBase,
-      contains: ['Homes on record', String(totalHomes.toLocaleString('en-US')), 'Newest rentals', 'All homes', 'Browse Citrus Heights listings', ...sampleCards.slice(0, 2)],
+      noindex: !cityIndexable,
+      contains: [
+        'Homes on record',
+        'From public records',
+        String(totalHomes.toLocaleString('en-US')),
+        ...(addressCount !== null ? ['Addresses', 'From open address data', addressCount.toLocaleString('en-US')] : []),
+        'Newest rentals',
+        'All homes',
+        'Browse Citrus Heights listings',
+        ...sampleCards.slice(0, 2),
+      ],
       jsonld: { requireTypes: ['BreadcrumbList', 'ItemList'], forbidTypes: ['RealEstateListing', 'Offer'] },
     }),
   )
@@ -108,6 +124,7 @@ export async function pageSpecs(ctx) {
         path: `${cityBase}?page=2`,
         h1: `Homes in ${cityLabel}`,
         canonical: `${origin}${cityBase}?page=2`,
+        noindex: !cityIndexable,
         contains: [`Page 2 of ${pageCount}`],
         jsonld: { requireTypes: ['BreadcrumbList', 'ItemList'] },
       }),
@@ -208,6 +225,16 @@ export async function pageSpecs(ctx) {
       h1: 'List your home free',
       canonical: `${origin}/post`,
       contains: ['Start your listing'],
+      jsonld: { requireTypes: ['BreadcrumbList'], forbidTypes: ['RealEstateListing', 'Offer'] },
+    }),
+  )
+  specs.push(
+    base({
+      id: 'data-sources',
+      path: '/data-sources',
+      h1: 'Data sources',
+      canonical: `${origin}/data-sources`,
+      contains: ['Addresses', 'Neighborhood statistics', 'Flood zones', 'ZIP codes, cities and counties', 'Listings and owner details'],
       jsonld: { requireTypes: ['BreadcrumbList'], forbidTypes: ['RealEstateListing', 'Offer'] },
     }),
   )
