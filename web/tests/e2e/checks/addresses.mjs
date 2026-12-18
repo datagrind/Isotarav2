@@ -363,6 +363,127 @@ const notInFiles = {
   },
 }
 
+const claimNotInFiles = {
+  name: 'claim-not-in-files',
+  phase: 'A',
+  proves: 'a home whose address is in no address file is claimed by typing it (/claim/new): the home is created from the ZIP reference, the claim is pending, the page is noindex and in no sitemap, a whole-address search finds it, the search page offers the form with the typed values, an address of the files typed there becomes the overture home, and a bad ZIP or a missing house number is refused with no row',
+  async run(ctx, t) {
+    requireStore()
+    const line = `${2000 + Math.floor(Math.random() * 7000)} Kalakaua Ave`
+    const fileHit = await pickAddress(ctx, SAN_DIEGO, { seed: `${SEED}-typed` })
+    t.note(`Honolulu: ${line}, 96815; file address ${fileHit.addressLine}, ${fileHit.city}, ${fileHit.state} ${fileHit.zip} (county ${fileHit.countyFips})`)
+    const user = await ctx.newUser('claim-new')
+    const { page, problems } = await ctx.launch()
+    const mine = async () => (await ctx.db.from('properties').select('*').eq('created_by', user.id)).data ?? []
+    const homesSection = (html) => {
+      const start = html.indexOf('id="ls-homes"')
+      return start < 0 ? '' : html.slice(start, html.indexOf('</section>', start))
+    }
+    const decoded = (text) => text.replaceAll('&amp;', '&')
+    let home
+
+    await t.step('1. signed out, the claim page goes to sign-in and back', async () => {
+      const response = await ctx.fetchPage('/claim/new?zip=96815&address=1%20Test%20St')
+      const location = response.headers.get('location') ?? ''
+      const url = new URL(location, ctx.base)
+      t.check('a redirect to /sign-in with the claim page as next', [302, 303, 307].includes(response.status) && url.pathname === '/sign-in' && url.searchParams.get('next') === '/claim/new?zip=96815&address=1+Test+St', `${response.status} ${location}`)
+    })
+
+    await t.step('2. an address in Honolulu is claimed by typing it', async () => {
+      await ctx.signIn(page, user.email, user.password, '/claim/new')
+      await page.waitForURL(`${ctx.base}/claim/new`)
+      const labels = await page.locator('form label').allInnerTexts()
+      t.check('the fields are ZIP code, Street address, Unit (optional), in this order', JSON.stringify(labels) === JSON.stringify(['ZIP code', 'Street address', 'Unit (optional)']), JSON.stringify(labels))
+      const before = await countProperties(ctx)
+      await page.getByLabel('ZIP code').fill('96815')
+      await page.getByLabel('Street address').fill(line)
+      await page.getByRole('button', { name: 'Claim this home' }).click()
+      await page.waitForURL(/\/account\/homes\/[0-9a-f-]{36}/)
+      const propertyId = page.url().match(/homes\/([0-9a-f-]{36})/)[1]
+      t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+      home = (await mine()).find((row) => row.id === propertyId)
+      t.check('it is a user home in Honolulu, HI, created by the member', home?.source === 'user' && home?.state === 'HI' && home?.city === 'Honolulu' && home?.created_by === user.id && home?.address_line === line, JSON.stringify(home))
+      const claims = await ctx.db.from('owner_claims').select('*').eq('property_id', propertyId)
+      t.check('one pending claim by the member', claims.data?.length === 1 && claims.data[0].status === 'pending' && claims.data[0].user_id === user.id, JSON.stringify(claims.data))
+    })
+
+    await t.step('3. the public page is noindex and in no sitemap', async () => {
+      const path = `/hi/${home.city_slug}/${home.address_slug}`
+      const response = await ctx.fetchPage(path)
+      t.check('the page answers 200', response.status === 200, `got ${response.status}`)
+      t.check('it carries noindex while the claim is pending', /noindex/.test(robotsOf(response.html)), robotsOf(response.html))
+      t.check('the URL is in no sitemap file', !(await sitemapPaths(ctx)).has(path))
+    })
+
+    await t.step('4. a whole-address search finds the home without JavaScript', async () => {
+      const path = `/hi/${home.city_slug}/${home.address_slug}`
+      for (const q of [`${line} 96815`, `${line}, Honolulu, HI`]) {
+        const response = await ctx.fetchPage(`/search?q=${encodeURIComponent(q)}`)
+        const section = homesSection(response.html)
+        t.check(`"${q}": the section "Homes matching this address" links to the home`, response.status === 200 && section.includes('Homes matching this address') && section.includes(`href="${path}"`), `status ${response.status}; section: ${visibleText(section).slice(0, 200)}`)
+      }
+    })
+
+    await t.step('5 and 6. the search page offers the claim form, prefilled', async () => {
+      const typed = '9999999 Zzzznotastreet Road'
+      const url = `/search?city=96815&q=${encodeURIComponent(typed)}`
+      const response = await ctx.fetchPage(url)
+      const section = homesSection(response.html)
+      const links = [...section.matchAll(/<a\b[^>]*>/g)].map((match) => match[0]).filter((tag) => tag.includes('/claim/new'))
+      const hrefs = links.map((tag) => decoded(/href="([^"]*)"/.exec(tag)?.[1] ?? ''))
+      t.check('the section holds the link "Add its address and claim it" to the prefilled form', hrefs.length === 1 && hrefs[0] === '/claim/new?zip=96815&address=9999999+Zzzznotastreet+Road' && visibleText(section).includes('Add its address and claim it'), `${JSON.stringify(hrefs)} ${visibleText(section).slice(0, 200)}`)
+      await page.goto(`${ctx.base}${url}`)
+      await page.getByRole('link', { name: 'Add its address and claim it' }).click()
+      await page.waitForURL(/\/claim\/new\?/)
+      t.check('the form is prefilled with the ZIP and the address', (await page.getByLabel('ZIP code').inputValue()) === '96815' && (await page.getByLabel('Street address').inputValue()) === typed, page.url())
+    })
+
+    await t.step('7. an address of the files that has no row becomes the overture home', async () => {
+      const before = await countProperties(ctx)
+      await page.goto(`${ctx.base}/claim/new`)
+      await page.getByLabel('ZIP code').fill(fileHit.zip)
+      await page.getByLabel('Street address').fill(fileHit.addressLine)
+      await page.getByRole('button', { name: 'Claim this home' }).click()
+      await page.waitForURL(/\/account\/homes\/[0-9a-f-]{36}/)
+      const propertyId = page.url().match(/homes\/([0-9a-f-]{36})/)[1]
+      t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+      const row = (await mine()).find((candidate) => candidate.id === propertyId)
+      t.check(
+        'it is the overture home with the file\'s spelling, city and county',
+        row?.source === 'overture' && row?.address_line === fileHit.addressLine && row?.city_slug === fileHit.citySlug && row?.city === fileHit.city && row?.county_fips === fileHit.countyFips && row?.county === fileHit.county && row?.zip === fileHit.zip,
+        JSON.stringify(row),
+      )
+    })
+
+    await t.step('8. an unknown ZIP code is refused', async () => {
+      const before = await countProperties(ctx)
+      await page.goto(`${ctx.base}/claim/new`)
+      await page.getByLabel('ZIP code').fill('00000')
+      await page.getByLabel('Street address').fill('12 Nowhere Road')
+      await page.getByRole('button', { name: 'Claim this home' }).click()
+      await page.locator('#cn-zip-error').waitFor()
+      const message = await page.locator('#cn-zip-error').innerText()
+      t.check('the ZIP field says we do not know the ZIP code 00000', message.includes('We do not know the ZIP code 00000'), message)
+      t.check('the typed address is still in its field', (await page.getByLabel('Street address').inputValue()) === '12 Nowhere Road')
+      t.check('no row was created', (await countProperties(ctx)) === before)
+    })
+
+    await t.step('9. an address without a house number is refused', async () => {
+      const before = await countProperties(ctx)
+      await page.goto(`${ctx.base}/claim/new`)
+      await page.getByLabel('ZIP code').fill('96815')
+      await page.getByLabel('Street address').fill('Maple Lane')
+      await page.getByRole('button', { name: 'Claim this home' }).click()
+      await page.locator('#cn-address_line-error').waitFor()
+      const message = await page.locator('#cn-address_line-error').innerText()
+      t.check('the street address field asks for the house number', message.includes('house number'), message)
+      t.check('no row was created', (await countProperties(ctx)) === before)
+    })
+
+    t.check('10. no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
 // Phase B: the local verifier is on, so the claim is verified at once.
 const verified = {
   name: 'claim-anywhere-verified',
@@ -390,4 +511,4 @@ const verified = {
   },
 }
 
-export const addressChecks = [bare, redirect, unknown, post, postTyped, claim, claimNoZip, notInFiles, verified]
+export const addressChecks = [bare, redirect, unknown, post, postTyped, claim, claimNoZip, notInFiles, claimNotInFiles, verified]

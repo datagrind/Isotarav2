@@ -80,6 +80,15 @@ export function claimAtPath(ref: HomeRef): string {
   return `/claim/at/${ref.state.toLowerCase()}/${ref.city_slug}/${ref.address_slug}`
 }
 
+/** "Claim a home by its address": the form for an address that has no page. Both values are optional prefills. */
+export function claimNewPath(prefill: { zip?: string; address?: string } = {}): string {
+  const query = new URLSearchParams()
+  if (prefill.zip) query.set('zip', prefill.zip)
+  if (prefill.address) query.set('address', prefill.address)
+  const text = query.toString()
+  return text ? `/claim/new?${text}` : '/claim/new'
+}
+
 /** The post form prefilled from an address that has no home row yet. */
 export function newListingAtPath(ref: HomeRef): string {
   return `${newListingPath}?at=${ref.state.toLowerCase()}/${ref.city_slug}/${ref.address_slug}`

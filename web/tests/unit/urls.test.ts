@@ -107,3 +107,12 @@ test('claimAtPath and newListingAtPath name an address that has no home row', as
   assert.equal(claimAtPath(ref), '/claim/at/ca/san-diego/123-main-st')
   assert.equal(newListingAtPath(ref), '/account/listings/new?at=ca/san-diego/123-main-st')
 })
+
+test('claimNewPath is the typed-address claim form, with optional prefills', async () => {
+  const { claimNewPath } = await import('../../lib/listings/urls.ts')
+  assert.equal(claimNewPath(), '/claim/new')
+  assert.equal(claimNewPath({ zip: '96815' }), '/claim/new?zip=96815')
+  assert.equal(claimNewPath({ address: '1 Test St' }), '/claim/new?address=1+Test+St')
+  assert.equal(claimNewPath({ address: '1 Test St', zip: '96815' }), '/claim/new?zip=96815&address=1+Test+St')
+  assert.equal(claimNewPath({ zip: '', address: undefined }), '/claim/new')
+})

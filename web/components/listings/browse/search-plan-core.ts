@@ -3,7 +3,7 @@
 // database passed in, so the unit tests can run them with fakes. `search-plan.ts` binds the real
 // ones. No Next.js import: Node loads this file directly, so imports are relative with `.ts`.
 import { AddressStoreError, type AddressHit } from '../../../lib/listings/addresses/index.ts'
-import { STATE_CODES } from '../../../lib/listings/addresses/text.ts'
+import { STATE_CODES, parseSearch, type SearchText } from '../../../lib/listings/addresses/text.ts'
 import { slugify } from '../../../lib/listings/slug.ts'
 import type { Market, Property, SearchFilters } from '../../../lib/listings/types.ts'
 import { propertyPath } from '../../../lib/listings/urls.ts'
@@ -19,6 +19,8 @@ export type SearchPlan = {
   unknownPlace: boolean
   /** The street text still to match ('' when there is none). */
   address: string
+  /** The street part of `address`, without the place; equals `address` unless the text held a whole address. */
+  street: string
   /** Homes with a row that match the address. */
   homes: Property[]
   /** Addresses from the files that match and have no row. */
@@ -163,6 +165,38 @@ async function namedPlace(
   return place
 }
 
+/** The street part of a parsed whole address, given the city slugs the place can mean. */
+function streetOf(text: SearchText, citySlugs: string[]): string {
+  if (text.commaCity !== null) return text.street
+  return text.runs.find((run) => citySlugs.includes(run.slug))?.street ?? text.street
+}
+
+/**
+ * The place of a whole address that the address files do not know (a state without files, a store
+ * that is off): from its ZIP, else from the city it names after a comma, else from the words before
+ * the state. null when none of them is a place we know.
+ */
+async function placeOfText(deps: PlanDeps, text: SearchText): Promise<{ place: SearchPlace; street: string } | null> {
+  if (text.zip) {
+    const place = await resolvePlaceWith(deps, text.zip)
+    if (place) {
+      const info = await settled(() => deps.lookupZip(text.zip as string), null)
+      return { place, street: streetOf(text, info?.cities.map((city) => city.slug) ?? []) }
+    }
+  }
+  if (text.state && text.commaCity) {
+    const place = await resolvePlaceWith(deps, `${text.commaCity.replaceAll('-', ' ')}, ${text.state}`)
+    if (place && place.citySlug === text.commaCity) return { place, street: text.street }
+  }
+  if (text.state) {
+    for (const run of text.runs) {
+      const place = await resolvePlaceWith(deps, `${run.slug.replaceAll('-', ' ')}, ${text.state}`)
+      if (place && place.citySlug === run.slug) return { place, street: run.street }
+    }
+  }
+  return null
+}
+
 export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Promise<SearchPlan> {
   const placeText = parsed.city || parsed.zipParam
   let place = placeText ? await resolvePlaceWith(deps, placeText) : null
@@ -171,6 +205,7 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
     place: null,
     unknownPlace,
     address: parsed.q,
+    street: parsed.q,
     homes: [],
     addresses: [],
     addressNote: 'none',
@@ -181,6 +216,9 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
   let wholeAddress = false
   let hits: AddressHit[] = []
   let unavailable = false
+  let street: string | null = null
+  /** The text named a place that we could not resolve. */
+  let namedUnknownPlace = false
 
   // The home page has one box, "City, ZIP or address", and sends it as `q`.
   if (!placeText && address) {
@@ -196,16 +234,30 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
         address = ''
       }
     } else {
+      const text = parseSearch(address)
+      let found: Awaited<ReturnType<PlanDeps['searchAddresses']>> | null = null
       try {
-        const found = await deps.searchAddresses(address, ADDRESS_LIMIT)
-        if (found.place) {
-          wholeAddress = true
-          hits = found.hits
-          place = await namedPlace(deps, found.place, found.hits)
-        }
+        found = await deps.searchAddresses(address, ADDRESS_LIMIT)
       } catch (error) {
         if (!(error instanceof AddressStoreError)) throw error
         unavailable = true
+      }
+      if (found?.place) {
+        wholeAddress = true
+        hits = found.hits
+        place = await namedPlace(deps, found.place, found.hits)
+        street = text ? streetOf(text, found.place.citySlug ? [found.place.citySlug] : []) : address
+      } else if (text) {
+        // The files do not know the place (a state without address files, a store that is off): the text may still name it.
+        const guess = await placeOfText(deps, text)
+        if (guess) {
+          wholeAddress = true
+          place = guess.place
+          street = guess.street
+          hits = []
+        } else {
+          namedUnknownPlace = true
+        }
       }
     }
   } else if (place && /^[0-9]/.test(address)) {
@@ -222,7 +274,13 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
 
   // Homes with a row. Text that holds a whole address (and the city) matches no stored address line.
   let textHomes: Property[] = []
-  if (address && !wholeAddress) {
+  if (wholeAddress && street && place) {
+    if (place.zip) {
+      textHomes = (await deps.findHomes(street, { state: place.state }, ZIP_SCAN_LIMIT)).filter((home) => home.zip === place?.zip).slice(0, HOME_LIMIT)
+    } else if (place.citySlug) {
+      textHomes = await deps.findHomes(street, { state: place.state, citySlug: place.citySlug }, HOME_LIMIT)
+    }
+  } else if (address && !wholeAddress) {
     if (place?.zip) {
       textHomes = (await deps.findHomes(address, { state: place.state }, ZIP_SCAN_LIMIT)).filter((home) => home.zip === place?.zip).slice(0, HOME_LIMIT)
     } else {
@@ -253,13 +311,16 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
   let addressNote: SearchPlan['addressNote'] = 'none'
   if (unavailable) addressNote = 'unavailable'
   else if (address && !/^[0-9]/.test(address) && homes.length === 0) addressNote = 'need-number'
-  else if (address && /^[0-9]/.test(address) && !place) addressNote = 'need-place'
+  else if (address && /^[0-9]/.test(address) && !place && !namedUnknownPlace) addressNote = 'need-place'
 
   return {
-    filters: buildFilters(parsed, place, wholeAddress ? '' : address),
+    // A whole address matches no listing text, so the filter carries none; when the reader was down the
+    // text stays as it always was (the place came from the text itself, not from a found address).
+    filters: buildFilters(parsed, place, wholeAddress && !unavailable ? '' : address),
     place,
     unknownPlace: false,
     address,
+    street: street ?? address,
     homes,
     addresses,
     addressNote,

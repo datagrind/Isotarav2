@@ -11,6 +11,7 @@ import {
   accountHomePath,
   accountListingsPath,
   accountPath,
+  claimNewPath,
   isotaraPublishPath,
   newListingPath,
   propertyPath,
@@ -52,28 +53,38 @@ export default async function AccountPage() {
               <Link className="btn primary" href={searchPath()}>
                 <Search aria-hidden="true" /> Find your home
               </Link>
+              <Link className="btn" href={claimNewPath()}>
+                Claim a home by its address
+              </Link>
             </div>
           </div>
         ) : (
-          <ul className="ls-claims">
-            {claims.map((claim) => (
-              <li className="card ls-claim" key={claim.id}>
-                <div>
-                  <h3>{formatStreet(claim.property)}</h3>
-                  <p className="muted">{formatCityLine(claim.property)}</p>
-                </div>
-                <StatusPill status={claim.status} />
-                <div className="actions">
-                  <Link className="btn primary" href={accountHomePath(claim.property_id)}>
-                    Edit details <ArrowRight aria-hidden="true" />
-                  </Link>
-                  <Link className="btn" href={propertyPath(claim.property)} prefetch={false}>
-                    Public page
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="ls-claims">
+              {claims.map((claim) => (
+                <li className="card ls-claim" key={claim.id}>
+                  <div>
+                    <h3>{formatStreet(claim.property)}</h3>
+                    <p className="muted">{formatCityLine(claim.property)}</p>
+                  </div>
+                  <StatusPill status={claim.status} />
+                  <div className="actions">
+                    <Link className="btn primary" href={accountHomePath(claim.property_id)}>
+                      Edit details <ArrowRight aria-hidden="true" />
+                    </Link>
+                    <Link className="btn" href={propertyPath(claim.property)} prefetch={false}>
+                      Public page
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="actions">
+              <Link className="btn" href={claimNewPath()}>
+                Claim a home by its address
+              </Link>
+            </div>
+          </>
         )}
       </section>
 
