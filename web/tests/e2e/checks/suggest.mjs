@@ -216,7 +216,15 @@ export default {
       t.check('after the ZIP, typing the beginning of an address suggests it', values.includes(hit.addressLine), JSON.stringify(values.slice(0, 4)))
 
       await page.getByLabel('ZIP code').fill(many.zip)
-      await page.locator('#lf-city_slug').waitFor({ timeout: 20_000 })
+      // The select of the ZIP typed before (when that one has several cities too) stays until the new
+      // answer arrives, so wait for the new ZIP's options, not just for a select.
+      await page
+        .waitForFunction(
+          (slugs) => JSON.stringify([...(document.querySelector('#lf-city_slug')?.options ?? [])].map((option) => option.value)) === JSON.stringify(slugs),
+          many.cities.map((city) => city.slug),
+          { timeout: 20_000 },
+        )
+        .catch(() => {})
       const choices = await page.locator('#lf-city_slug option').evaluateAll((nodes) => nodes.map((node) => ({ slug: node.getAttribute('value'), name: node.textContent })))
       t.check(`a ZIP with several cities (${many.zip}) shows the City select with those cities`, JSON.stringify(choices) === JSON.stringify(many.cities.map((city) => ({ slug: city.slug, name: city.name }))), JSON.stringify(choices))
       t.check('the select is labelled City and takes the first city, which the form posts as city_slug', (await page.getByLabel('City', { exact: true }).count()) === 1 && (await page.locator('#lf-city_slug').inputValue()) === many.cities[0].slug && (await page.locator('input[name=city_slug]').inputValue()) === many.cities[0].slug)
