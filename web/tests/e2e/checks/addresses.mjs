@@ -417,7 +417,7 @@ const claimNotInFiles = {
 
     await t.step('4. a whole-address search finds the home without JavaScript', async () => {
       const path = `/hi/${home.city_slug}/${home.address_slug}`
-      for (const q of [`${line} 96815`, `${line}, Honolulu, HI`]) {
+      for (const q of [`${line} 96815`, `${line}, Honolulu, HI`, `${line.replace(/ Ave$/, ' Avenue')} 96815`]) {
         const response = await ctx.fetchPage(`/search?q=${encodeURIComponent(q)}`)
         const section = homesSection(response.html)
         t.check(`"${q}": the section "Homes matching this address" links to the home`, response.status === 200 && section.includes('Homes matching this address') && section.includes(`href="${path}"`), `status ${response.status}; section: ${visibleText(section).slice(0, 200)}`)
