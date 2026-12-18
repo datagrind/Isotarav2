@@ -256,6 +256,10 @@
 .ls-slots .ls-block {
   align-content: start;
 }
+/* A slot that carries a list of figures (for example the tract statistics) takes the full row. */
+.ls-slots .ls-slot-wide {
+  grid-column: 1 / -1;
+}
 
 @media (pointer: coarse) {
   .ls-share-url {
