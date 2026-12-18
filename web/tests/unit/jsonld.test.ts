@@ -220,7 +220,7 @@ test('a sale listing sells and has no unit price', () => {
 })
 
 test('the property page emits home, listings and breadcrumbs with no empty values', () => {
-  const data: PropertyPageData = { property, market, sales: [], listings: [listing], ownerDetails: null }
+  const data: PropertyPageData = { property, indexable: true, sales: [], listings: [listing], ownerDetails: null }
   const nodes = propertyPageJsonLd(data)
   assert.deepEqual(
     nodes.map((node) => node['@type']),
@@ -235,7 +235,7 @@ test('the property page emits home, listings and breadcrumbs with no empty value
     assert.equal(/home\d\.webp/.test(value), false, 'illustrated covers must never be emitted as images')
   }
 
-  const bare = propertyPageJsonLd({ property, market, sales: [], listings: [], ownerDetails: null })
+  const bare = propertyPageJsonLd({ property, indexable: true, sales: [], listings: [], ownerDetails: null })
   assert.deepEqual(
     bare.map((node) => node['@type']),
     ['SingleFamilyResidence', 'BreadcrumbList'],

@@ -73,6 +73,18 @@ export function formatStreet(home: { address_line: string; unit?: string | null 
   return home.unit ? `${home.address_line} ${home.unit}` : home.address_line
 }
 
+/**
+ * The county as shown: null when unknown. Homes a person added (`user`, `overture`) hold the full
+ * name (`Sacramento County`, `Acadia Parish`); a public-records import holds the bare name
+ * (`Sacramento`), which gets ` County` unless it already ends in County, Parish or Borough.
+ */
+export function countyLabel(home: { county: string | null; source: string }): string | null {
+  const name = home.county?.trim()
+  if (!name) return null
+  if (home.source === 'user' || home.source === 'overture') return name
+  return /(County|Parish|Borough)$/.test(name) ? name : `${name} County`
+}
+
 /** `Citrus Heights, CA 95610` */
 export function formatCityLine(home: { city: string; state: string; zip: string }): string {
   return `${home.city}, ${home.state} ${home.zip}`

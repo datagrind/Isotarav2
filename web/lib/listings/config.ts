@@ -54,9 +54,12 @@ export const MAX_ACTIVE_LISTINGS_PER_USER = 10
 
 /**
  * `properties.source` of a home that a user added while posting (not from public records).
- * Such a home is indexable, in sitemaps and in the city directory only while it carries a public listing.
+ * Such a home is indexable and in sitemaps only while it has a public listing or a verified claim
+ * (`listings.property_indexable`), and it never appears in the city directory of public records.
  */
 export const USER_PROPERTY_SOURCE = 'user'
+/** `properties.source` of a home created from the address files when someone posts, claims or publishes at it. Indexed on the same rule as a `user` home. */
+export const OVERTURE_PROPERTY_SOURCE = 'overture'
 /** New addresses one account may add in 24 hours. The database enforces it. */
 export const MAX_USER_HOMES_PER_DAY = 20
 export const PRICE_CENTS_MAX = 99_999_999_999

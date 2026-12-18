@@ -15,7 +15,7 @@ const ERRORS: Record<string, string> = {
   cap: 'You have 10 active listings, the most an account can have. Pause or close one first.',
   notfound: 'We could not find that. It may belong to another account, or it may already be gone.',
   invalid: 'We could not read that request. Reload the page and try again.',
-  home: 'We could not publish that rental because its address is outside the cities Isotara Listings is live in.',
+  home: 'We could not publish that rental because we could not place its address. Check the rental\'s street address, city, state and ZIP code in Isotara.',
   contact: 'We could not add contact details to the listing because your account has no email address.',
   failed: 'We could not do that. Try again in a moment.',
 }

@@ -74,6 +74,16 @@ export function claimPath(propertyId: string): string {
   return `/claim/${propertyId}`
 }
 
+/** "Are you the owner?" for an address that has no home row yet: `/claim/at/ca/san-diego/1234-main-st` */
+export function claimAtPath(ref: HomeRef): string {
+  return `/claim/at/${ref.state.toLowerCase()}/${ref.city_slug}/${ref.address_slug}`
+}
+
+/** The post form prefilled from an address that has no home row yet. */
+export function newListingAtPath(ref: HomeRef): string {
+  return `${newListingPath}?at=${ref.state.toLowerCase()}/${ref.city_slug}/${ref.address_slug}`
+}
+
 /** The owner's editor for a claimed home. */
 export function accountHomePath(propertyId: string): string {
   return `/account/homes/${propertyId}`

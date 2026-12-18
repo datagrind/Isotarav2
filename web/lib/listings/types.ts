@@ -262,7 +262,8 @@ export type PublicListingDetail = PublicListing & { photos: ListingPhoto[] }
 /** Everything the canonical property page renders. */
 export type PropertyPageData = {
   property: Property
-  market: Market
+  /** `listings.property_indexable`: search engines may index this page (see docs/listings/ADDRESSES.md 4.7). */
+  indexable: boolean
   /** Newest first. */
   sales: PropertySale[]
   /** Public listings on this home, newest first. Usually zero or one. */

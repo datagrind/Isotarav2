@@ -4,9 +4,8 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { ListingForm } from '@/components/listings/post/ListingForm'
 import { Header } from '@/components/ui/ui'
-import { listActiveMarkets, marketsPhrase } from '@/lib/listings/account/listings'
+import { findAddress } from '@/lib/listings/addresses'
 import { accountListingsPath, newListingPath } from '@/lib/listings/urls'
-import { createServerSupabase } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/supabase/session'
 
 export const metadata: Metadata = {
@@ -14,10 +13,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function NewListingPage() {
-  const user = await requireUser(newListingPath)
-  const supabase = await createServerSupabase()
-  const markets = await listActiveMarkets(supabase)
+const AT = /^([a-z]{2})\/([a-z0-9]+(?:-[a-z0-9]+)*)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/
+
+export default async function NewListingPage({ searchParams }: { searchParams: Promise<{ at?: string | string[] }> }) {
+  const { at } = await searchParams
+  const match = typeof at === 'string' ? AT.exec(at) : null
+  // `at` stays in the path given to requireUser so the chosen address survives sign-in.
+  const user = await requireUser(match ? `${newListingPath}?at=${at}` : newListingPath)
+  const hit = match ? await findAddress(match[1], match[2], match[3]).catch(() => null) : null
 
   return (
     <div className="ls-container narrow ls-page">
@@ -29,11 +32,11 @@ export default async function NewListingPage() {
       <div className="card ls-panel">
         <ListingForm
           mode="create"
-          marketsPhrase={marketsPhrase(markets)}
+          place={hit ? { state: hit.state, citySlug: hit.citySlug } : undefined}
           initial={{
-            address_line: '',
+            address_line: hit?.addressLine ?? '',
             unit: '',
-            zip: '',
+            zip: hit?.zip ?? '',
             kind: 'rent',
             price: '',
             beds: '',

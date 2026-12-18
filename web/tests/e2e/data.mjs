@@ -30,7 +30,7 @@ export async function insertListings(ctx, rows) {
 
 /**
  * Removes a test user and everything they made: stored files, listings (with photos and
- * contacts), homes they added while posting, claims, and finally the account itself.
+ * contacts), homes they added by posting or claiming, claims, and finally the account itself.
  * `who` is a user id or an email address (for users created in the browser). Errors are ignored.
  */
 export function cleanupUser(ctx, who) {
@@ -52,7 +52,7 @@ export function cleanupUser(ctx, who) {
       await ctx.db.from('listing_photos').delete().in('listing_id', ids)
       await ctx.db.from('listings').delete().in('id', ids)
     }
-    await ctx.db.from('properties').delete().eq('created_by', id).eq('source', 'user')
+    await ctx.db.from('properties').delete().eq('created_by', id).in('source', ['user', 'overture'])
     const files = await ctx.db.storage.from('listing-photos').list(id, { limit: 200 })
     const paths = (files.data ?? []).map((file) => `${id}/${file.name}`)
     if (paths.length) await ctx.db.storage.from('listing-photos').remove(paths)

@@ -6,12 +6,9 @@
 import { redirect } from 'next/navigation'
 import { createServerSupabase } from '../../supabase/server.ts'
 import { requireUser } from '../../supabase/session.ts'
-import {
-  findOrCreateHome,
-  getListingContact,
-  listingErrorMessage,
-  renewedExpiry,
-} from '../account/listings.ts'
+import { getListingContact, listingErrorMessage, renewedExpiry } from '../account/listings.ts'
+import { findOrCreateHome } from '../homes.ts'
+import { homeDeps } from '../homes-server.ts'
 import { revalidateHome } from '../revalidate.ts'
 import { isUuid, newShortId } from '../slug.ts'
 import type { FieldErrors, FormState, Listing, Property } from '../types.ts'
@@ -47,7 +44,14 @@ export async function createListing(_prev: FormState, form: FormData): Promise<F
   }
 
   const supabase = await createServerSupabase()
-  const home = await findOrCreateHome(supabase, address.value)
+  // The post form may carry the place of the address it was prefilled from; the server checks it.
+  const state = String(raw.state ?? '').trim()
+  const citySlug = String(raw.city_slug ?? '').trim()
+  const home = await findOrCreateHome(homeDeps(user.id), {
+    ...address.value,
+    state: /^[A-Za-z]{2}$/.test(state) ? state : null,
+    citySlug: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(citySlug) ? citySlug : null,
+  })
   if (!home.ok) {
     return home.field
       ? { ok: false, message: 'Fix the highlighted fields and try again.', errors: { [home.field]: home.message }, values }
