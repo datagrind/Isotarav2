@@ -6,7 +6,7 @@
 // A query that fails throws an Error whose message starts with the function name. "Not found" is
 // null or an empty array, never a throw.
 
-import { LIMITS, PAGE_SIZE, USER_PROPERTY_SOURCE } from './config.ts'
+import { LIMITS, OVERTURE_PROPERTY_SOURCE, PAGE_SIZE, USER_PROPERTY_SOURCE } from './config.ts'
 import type {
   ListingKind,
   ListingPhoto,
@@ -109,6 +109,24 @@ export async function getPropertyBySlug(
   return ((data ?? [])[0] as Property | undefined) ?? null
 }
 
+/** The home with this address key in this city, whatever its spelling (`Lane` and `Ln` share a key). Null when none. */
+export async function getPropertyByKey(
+  state: string,
+  citySlug: string,
+  key: string,
+  client?: ListingsClient,
+): Promise<Property | null> {
+  const { data, error } = await anon(client)
+    .from('properties')
+    .select('*')
+    .eq('state', state.toUpperCase())
+    .eq('city_slug', citySlug)
+    .eq('address_key', key)
+    .limit(1)
+  if (error) fail('getPropertyByKey', error)
+  return ((data ?? [])[0] as Property | undefined) ?? null
+}
+
 export async function getPropertyById(id: string, client?: ListingsClient): Promise<Property | null> {
   if (!UUID.test(id)) return null
   const { data, error } = await anon(client).from('properties').select('*').eq('id', id).limit(1)
@@ -188,8 +206,8 @@ export async function getPropertyPageData(
   const property = await getPropertyBySlug(state, citySlug, addressSlug, db)
   if (!property) return null
 
-  const [marketResult, salesResult, listings, detailsResult] = await Promise.all([
-    db.from('markets').select('*').eq('zip', property.zip).limit(1),
+  const [indexableResult, salesResult, listings, detailsResult] = await Promise.all([
+    db.rpc('property_indexable', { p_property_id: property.id }),
     db
       .from('property_sales')
       .select('*')
@@ -200,12 +218,9 @@ export async function getPropertyPageData(
     getPublicListingsForProperty(property.id, db),
     db.from('property_owner_details').select('*').eq('property_id', property.id).eq('visible', true).limit(1),
   ])
-  if (marketResult.error) fail('getPropertyPageData', marketResult.error)
+  if (indexableResult.error) fail('getPropertyPageData', indexableResult.error)
   if (salesResult.error) fail('getPropertyPageData', salesResult.error)
   if (detailsResult.error) fail('getPropertyPageData', detailsResult.error)
-
-  const market = ((marketResult.data ?? [])[0] as Market | undefined) ?? null
-  if (!market) return null
 
   const details = ((detailsResult.data ?? [])[0] as OwnerDetails | undefined) ?? null
   let ownerDetails: PropertyPageData['ownerDetails'] = null
@@ -214,7 +229,7 @@ export async function getPropertyPageData(
     ownerDetails = { ...details, photos: photos.get(details.claim_id) ?? [] }
   }
 
-  return { property, market, sales: (salesResult.data ?? []) as PropertySale[], listings, ownerDetails }
+  return { property, indexable: indexableResult.data === true, sales: (salesResult.data ?? []) as PropertySale[], listings, ownerDetails }
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +319,7 @@ export async function listingFacets(
 // Properties by city and by address
 // ---------------------------------------------------------------------------
 
-/** The city directory: homes from public records. Homes a user added while posting appear through their listings. */
+/** The city directory: homes from public records. Homes created by a post, claim or publish (`user`, `overture`) appear through their listings. */
 export async function listProperties(
   city: CityRef,
   page?: PageRequest,
@@ -316,7 +331,7 @@ export async function listProperties(
     .select('*', { count: 'exact' })
     .eq('state', city.state.toUpperCase())
     .eq('city_slug', city.citySlug)
-    .neq('source', USER_PROPERTY_SOURCE)
+    .not('source', 'in', `(${USER_PROPERTY_SOURCE},${OVERTURE_PROPERTY_SOURCE})`)
     .order('address_slug', { ascending: true })
     .range(from, to)
   if (error) {
@@ -334,7 +349,7 @@ export async function countProperties(city: CityRef, client?: ListingsClient): P
     .select('id', { count: 'exact', head: true })
     .eq('state', city.state.toUpperCase())
     .eq('city_slug', city.citySlug)
-    .neq('source', USER_PROPERTY_SOURCE)
+    .not('source', 'in', `(${USER_PROPERTY_SOURCE},${OVERTURE_PROPERTY_SOURCE})`)
   if (error) fail('countProperties', error)
   return count ?? 0
 }

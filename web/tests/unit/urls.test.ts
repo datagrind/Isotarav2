@@ -100,3 +100,10 @@ test('isDecodablePath refuses truncated and non-UTF-8 percent sequences only', (
     assert.equal(isDecodablePath(path), false, path)
   }
 })
+
+test('claimAtPath and newListingAtPath name an address that has no home row', async () => {
+  const { claimAtPath, newListingAtPath } = await import('../../lib/listings/urls.ts')
+  const ref = { state: 'CA', city_slug: 'san-diego', address_slug: '123-main-st' }
+  assert.equal(claimAtPath(ref), '/claim/at/ca/san-diego/123-main-st')
+  assert.equal(newListingAtPath(ref), '/account/listings/new?at=ca/san-diego/123-main-st')
+})

@@ -17,7 +17,7 @@ import { PhotoGallery } from './PhotoGallery'
 import { SaleHistory } from './SaleHistory'
 
 export async function PropertyView({ data, focusShortId }: { data: PropertyPageData; focusShortId?: string }) {
-  const { property, market, sales, ownerDetails } = data
+  const { property, sales, ownerDetails } = data
   const listings = data.listings.toSorted(
     (a, b) => Number(b.short_id === focusShortId) - Number(a.short_id === focusShortId),
   )
@@ -29,7 +29,7 @@ export async function PropertyView({ data, focusShortId }: { data: PropertyPageD
       <Breadcrumbs
         items={[
           { label: 'Home', href: '/' },
-          { label: `${market.city}, ${market.state}`, href: cityPath(market) },
+          { label: `${property.city}, ${property.state}`, href: cityPath(property) },
           { label: street },
         ]}
       />

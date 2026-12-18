@@ -9,12 +9,19 @@
 //   --keep       leave the stack running when the run ends (the app server is always stopped)
 //   --verbose    also print every step's full output (it is always written to the step's log)
 //
-// Steps, in order: typecheck unit stack rls data build app e2e phase-b legacy-scan legacy-app.
+// Steps, in order: typecheck unit addresses stack rls data build app e2e phase-b legacy-scan legacy-app.
 // Full output of each step: tests/e2e/.artifacts/{step}.log. Exit code 1 if any step failed.
 // The runner never reads or writes web/.env.local: every child gets its environment explicitly.
+//
+// The address files: `addresses` runs the reader tests on the files in web/.data/addresses/bucket
+// (build them once with `npm run addresses:build -- --states CA` and `npm run addresses:acs`). The
+// steps build, app, e2e and phase-b also need them: this process starts the local stand-in server
+// (scripts/addresses/serve.ts, read only, any free port) once and hands its address to those steps
+// as R2_ENDPOINT; it is closed when the run ends. Every inherited R2_* and ADDRESSES_* variable is
+// dropped first, so a real bucket can never be reached from the suite.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,9 +29,11 @@ import { fileURLToPath } from 'node:url'
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REPO = path.resolve(WEB, '..')
 const ARTIFACTS = path.join(WEB, 'tests/e2e/.artifacts')
-const STEPS = ['typecheck', 'unit', 'stack', 'rls', 'data', 'build', 'app', 'e2e', 'phase-b', 'legacy-scan', 'legacy-app']
+const STEPS = ['typecheck', 'unit', 'addresses', 'stack', 'rls', 'data', 'build', 'app', 'e2e', 'phase-b', 'legacy-scan', 'legacy-app']
 const PORTED_CSS = new Set(['style.css', 'motion.css', 'shell.css', 'property.css', 'overview.css', 'neighborhood.css'])
 const TEST_TOKEN = 'verify-token-123'
+const ADDRESS_BUCKET_DIR = path.join(WEB, '.data/addresses/bucket')
+const BUILD_COMMANDS = 'npm run addresses:build -- --states CA   and   npm run addresses:acs'
 
 // --- Arguments ----------------------------------------------------------------------------
 
@@ -70,7 +79,7 @@ const BASE_URL = `http://localhost:${port}`
 function childEnv(stackEnv, { indexSample = false, autoVerify = false } = {}) {
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
-    if (/^(NEXT_PUBLIC_|SUPABASE_|LISTINGS_|GOOGLE_SITE_|E2E_|NEXT_TELEMETRY|CHROMIUM_PATH$|NODE_ENV$)/.test(key)) delete env[key]
+    if (/^(NEXT_PUBLIC_|SUPABASE_|LISTINGS_|GOOGLE_SITE_|E2E_|R2_|ADDRESSES_|NEXT_TELEMETRY|CHROMIUM_PATH$|NODE_ENV$)/.test(key)) delete env[key]
   }
   // `next build` runs an upgrade-advisory check against registry.npmjs.org when it detects a coding
   // agent (AI_AGENT, CLAUDECODE). The suite must touch nothing outside localhost, so hide those.
@@ -112,6 +121,7 @@ function findChrome() {
 
 const children = new Set()
 let app = null
+let standIn = null
 let stackStarted = false
 let currentLog = null
 
@@ -234,6 +244,10 @@ function cleanupSync() {
   if (cleaningUp) return
   cleaningUp = true
   for (const child of children) killGroup(child, 'SIGTERM')
+  if (standIn) {
+    standIn.close().catch(() => {})
+    standIn = null
+  }
   if (app) {
     killGroup(app, 'SIGTERM')
     // give next-server a moment, then make sure
@@ -276,8 +290,35 @@ async function loadStackEnv() {
   return env
 }
 
-const phaseA = async () => childEnv(await loadStackEnv(), { indexSample: false, autoVerify: false })
-const phaseB = async () => childEnv(await loadStackEnv(), { indexSample: true, autoVerify: true })
+/** True when the bucket folder holds address files and Census tract files (current.json names both). */
+function addressFilesReady() {
+  try {
+    const current = JSON.parse(readFileSync(path.join(ADDRESS_BUCKET_DIR, 'current.json'), 'utf8'))
+    return Boolean(current.addresses) && Boolean(current.acs)
+  } catch {
+    return false
+  }
+}
+
+function requireAddressFiles() {
+  if (!addressFilesReady()) {
+    throw new Error(`no address files in ${path.relative(REPO, ADDRESS_BUCKET_DIR)} (current.json needs "addresses" and "acs"); build them with: ${BUILD_COMMANDS}`)
+  }
+}
+
+/** Starts the read-only stand-in once in this process. Returns the variables that point a child at it. */
+async function storeEnv() {
+  requireAddressFiles()
+  if (!standIn) {
+    const { startStandIn } = await import('../addresses/serve.ts')
+    standIn = await startStandIn({ root: ADDRESS_BUCKET_DIR, port: 0, readOnly: true })
+    log(`-- address stand-in listening at ${standIn.url} (serving ${path.relative(REPO, ADDRESS_BUCKET_DIR)}, read only)`)
+  }
+  return { R2_ENDPOINT: standIn.url, R2_BUCKET: 'isotara-addresses', LISTINGS_FLOOD_ZONE: '0', ADDRESSES_FIXTURE_ROOT: ADDRESS_BUCKET_DIR }
+}
+
+const phaseA = async ({ store = false } = {}) => childEnv({ ...(await loadStackEnv()), ...(store ? await storeEnv() : {}) }, { indexSample: false, autoVerify: false })
+const phaseB = async ({ store = false } = {}) => childEnv({ ...(await loadStackEnv()), ...(store ? await storeEnv() : {}) }, { indexSample: true, autoVerify: true })
 
 async function runE2e(env, phase) {
   const result = await run(process.execPath, ['tests/e2e/run.mjs', '--phase', phase], { env })
@@ -288,7 +329,14 @@ async function runE2e(env, phase) {
 }
 
 /** Which earlier step each step cannot run without (when that earlier step ran and failed). */
-const NEEDS = { rls: ['stack'], data: ['stack'], build: ['data', 'stack'], app: ['build', 'data', 'stack'], e2e: ['app'], 'phase-b': ['data', 'stack'] }
+const NEEDS = {
+  rls: ['stack'],
+  data: ['stack'],
+  build: ['addresses', 'data', 'stack'],
+  app: ['addresses', 'build', 'data', 'stack'],
+  e2e: ['addresses', 'app'],
+  'phase-b': ['addresses', 'data', 'stack'],
+}
 
 const steps = {
   async typecheck() {
@@ -297,13 +345,17 @@ const steps = {
   async unit() {
     await must('npm', ['test'], { env: childEnv({}) })
   },
+  async addresses() {
+    requireAddressFiles()
+    await must('npm', ['run', 'test:addresses'], { env: childEnv({ ADDRESSES_FIXTURE_ROOT: ADDRESS_BUCKET_DIR }) })
+  },
   async stack() {
     const env = childEnv({})
     stackStarted = true
     await must(process.execPath, ['scripts/stack.mjs', 'start', '--slot', String(slot)], { env })
     await must(process.execPath, ['scripts/stack.mjs', 'reset', '--slot', String(slot)], { env })
     await loadStackEnv()
-    log('-- the four migrations applied to a clean database (db reset)')
+    log('-- the migrations applied to a clean database (db reset)')
   },
   async rls() {
     const result = await must('npm', ['run', 'test:rls'], { env: await phaseA() })
@@ -322,10 +374,10 @@ const steps = {
     await must(process.execPath, ['scripts/seed-dev.ts'], { env })
   },
   async build() {
-    await must('npm', ['run', 'build'], { env: await phaseA() })
+    await must('npm', ['run', 'build'], { env: await phaseA({ store: true }) })
   },
   async app() {
-    await startApp(await phaseA(), 'app-a')
+    await startApp(await phaseA({ store: true }), 'app-a')
   },
   async e2e() {
     if (!app) {
@@ -336,11 +388,11 @@ const steps = {
         throw new Error(`no app is answering on ${BASE_URL} (${error.message}); run the "app" step first`, { cause: error })
       }
     }
-    await runE2e(await phaseA(), 'A')
+    await runE2e(await phaseA({ store: true }), 'A')
   },
   async 'phase-b'() {
     await stopApp()
-    const env = await phaseB()
+    const env = await phaseB({ store: true })
     log('-- phase B: LISTINGS_INDEX_SAMPLE=1 and LISTINGS_DEV_AUTO_VERIFY=1; rebuilding')
     await must('npm', ['run', 'build'], { env })
     try {

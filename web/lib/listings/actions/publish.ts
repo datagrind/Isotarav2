@@ -7,14 +7,15 @@ import { redirect } from 'next/navigation'
 import { createServerSupabase } from '../../supabase/server.ts'
 import { requireUser } from '../../supabase/session.ts'
 import {
-  findOrCreateHome,
   listingErrorMessage,
   rentalDescription,
   rentalTitle,
   renewedExpiry,
 } from '../account/listings.ts'
+import { findOrCreateHome } from '../homes.ts'
+import { homeDeps } from '../homes-server.ts'
 import { revalidateHome } from '../revalidate.ts'
-import { newShortId } from '../slug.ts'
+import { newShortId, slugify } from '../slug.ts'
 import { createSupabaseManagedRentalSource } from '../sources/managed-rentals.ts'
 import type { Listing, ManagedRental, Property } from '../types.ts'
 import { isotaraPublishPath } from '../urls.ts'
@@ -64,10 +65,12 @@ export async function publishManagedRental(form: FormData): Promise<void> {
   const rental = await createSupabaseManagedRentalSource(supabase).get(user.id, sourceRef)
   if (!rental) done({ error: 'notfound' })
 
-  const home = await findOrCreateHome(supabase, {
+  const home = await findOrCreateHome(homeDeps(user.id), {
     addressLine: rental.address_line.trim(),
     unit: rental.unit_label?.trim() || null,
     zip: rental.zip,
+    state: rental.state,
+    citySlug: slugify(rental.city),
   })
   if (!home.ok) done({ error: 'home' })
   const property: Property = home.property

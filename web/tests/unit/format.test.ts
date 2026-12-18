@@ -52,3 +52,16 @@ test('plural', () => {
   assert.equal(plural(1234, 'home'), '1,234 homes')
   assert.equal(plural(0, 'match', 'matches'), '0 matches')
 })
+
+test('countyLabel: added homes hold the full name, imports get County appended', async () => {
+  const { countyLabel } = await import('../../lib/listings/format.ts')
+  assert.equal(countyLabel({ county: null, source: 'overture' }), null)
+  assert.equal(countyLabel({ county: '', source: 'sample' }), null)
+  assert.equal(countyLabel({ county: 'Sacramento County', source: 'overture' }), 'Sacramento County')
+  assert.equal(countyLabel({ county: 'St. Louis city', source: 'user' }), 'St. Louis city')
+  assert.equal(countyLabel({ county: 'District of Columbia', source: 'overture' }), 'District of Columbia')
+  assert.equal(countyLabel({ county: 'Sacramento', source: 'sample' }), 'Sacramento County')
+  assert.equal(countyLabel({ county: 'Sacramento County', source: 'sample' }), 'Sacramento County')
+  assert.equal(countyLabel({ county: 'Acadia Parish', source: 'import' }), 'Acadia Parish')
+  assert.equal(countyLabel({ county: 'Bristol Bay Borough', source: 'import' }), 'Bristol Bay Borough')
+})

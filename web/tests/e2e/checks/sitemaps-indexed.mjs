@@ -12,7 +12,7 @@ export default {
     const user = await ctx.newUser('sitemap')
     const slug = `${20000 + Math.floor(Math.random() * 79999)}-verifyclosed-court`
     const street = `${slug.split('-')[0]} Verifyclosed Court`
-    const property = await ctx.db.from('properties').insert({ zip: '95610', address_line: street, source: 'user', created_by: user.id }).select('id,address_slug').single()
+    const property = await ctx.db.from('properties').insert({ zip: '95610', state: 'CA', city: 'Citrus Heights', address_line: street, source: 'user', created_by: user.id }).select('id,address_slug').single()
     t.check('a user-added home was created', !property.error && property.data?.address_slug === slug, JSON.stringify(property))
     ctx.onCleanup(async () => {
       await ctx.db.from('properties').delete().eq('id', property.data.id)

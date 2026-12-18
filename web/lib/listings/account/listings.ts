@@ -4,9 +4,8 @@
 
 import { LISTING_TTL_DAYS, LIMITS, MAX_USER_HOMES_PER_DAY } from '../config.ts'
 import { formatDate, formatHomeSummary, formatMoney, formatStreet } from '../format.ts'
-import { addressSlug } from '../slug.ts'
 import type { ListingsClient } from '../../supabase/service-core.ts'
-import type { Listing, ListingContact, ManagedRental, Market, Property } from '../types.ts'
+import type { Listing, ListingContact, ManagedRental, Property } from '../types.ts'
 
 export type ListingWithHome = Listing & { property: Property }
 
@@ -53,21 +52,6 @@ export async function getListingContact(client: ListingsClient, listingId: strin
   return ((data ?? [])[0] as ListingContact | undefined) ?? null
 }
 
-/** The active markets, cities in name order. */
-export async function listActiveMarkets(client: ListingsClient): Promise<Market[]> {
-  const { data, error } = await client.from('markets').select('*').eq('active', true).order('city')
-  if (error) fail('listActiveMarkets', error)
-  return (data ?? []) as Market[]
-}
-
-/** "Citrus Heights, CA", "A, CA and B, CA": the names of the live cities, for a sentence. */
-export function marketsPhrase(markets: Market[]): string {
-  const names = [...new Set(markets.map((market) => `${market.city}, ${market.state}`))]
-  if (names.length === 0) return 'no city'
-  if (names.length === 1) return names[0]
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
 // ---------------------------------------------------------------------------
 // Status
 // ---------------------------------------------------------------------------
@@ -111,90 +95,12 @@ export function listingErrorMessage(error: DbError, fallback: string): string {
       if (error?.message?.includes('at most 10 active listings')) {
         return 'You have 10 active listings, the most an account can have. Pause or close one first.'
       }
-      if (error?.message?.includes('not in an active market')) {
-        return 'Isotara Listings is not live in that ZIP code yet.'
-      }
       if (error?.message?.includes('new addresses a day')) {
         return `You have added ${MAX_USER_HOMES_PER_DAY} new addresses in the last day, the most an account can add. Try again tomorrow.`
       }
       return fallback
     default:
       return fallback
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Finding or creating the home (shared by posting and publishing)
-// ---------------------------------------------------------------------------
-
-export type HomeInput = { addressLine: string; unit: string | null; zip: string }
-
-export type HomeResult =
-  | { ok: true; property: Property }
-  | { ok: false; field: 'address_line' | 'zip' | null; message: string }
-
-async function selectHome(
-  client: ListingsClient,
-  market: Market,
-  slug: string,
-): Promise<{ property: Property | null; error: { message: string } | null }> {
-  const { data, error } = await client
-    .from('properties')
-    .select('*')
-    .eq('state', market.state)
-    .eq('city_slug', market.city_slug)
-    .eq('address_slug', slug)
-    .limit(1)
-  return { property: ((data ?? [])[0] as Property | undefined) ?? null, error }
-}
-
-/**
- * The home at an address. The market comes from the ZIP and must be active; the home is selected
- * by (state, city slug, address slug) and created through the user's own client when it does not
- * exist yet (the database trigger fills in city, state, slug and creator). A concurrent creation
- * of the same address is a unique violation: the home is selected again.
- */
-export async function findOrCreateHome(client: ListingsClient, input: HomeInput): Promise<HomeResult> {
-  const { data: markets, error: marketError } = await client.from('markets').select('*').eq('zip', input.zip).limit(1)
-  if (marketError) return { ok: false, field: null, message: 'We could not check that ZIP code. Try again in a moment.' }
-  const market = ((markets ?? [])[0] as Market | undefined) ?? null
-  if (!market || !market.active) {
-    const live = await listActiveMarkets(client).catch(() => [] as Market[])
-    return {
-      ok: false,
-      field: 'zip',
-      message: `Isotara Listings is not live in ${input.zip} yet. It is live in ${marketsPhrase(live)} for now.`,
-    }
-  }
-
-  let slug: string
-  try {
-    slug = addressSlug(input.addressLine, input.unit)
-  } catch {
-    return {
-      ok: false,
-      field: 'address_line',
-      message: 'We could not make a page address from that. Check the street address and unit.',
-    }
-  }
-
-  const existing = await selectHome(client, market, slug)
-  if (existing.error) return { ok: false, field: null, message: 'We could not look up that address. Try again in a moment.' }
-  if (existing.property) return { ok: true, property: existing.property }
-
-  const row: Record<string, unknown> = { zip: input.zip, address_line: input.addressLine, source: 'user' }
-  if (input.unit) row.unit = input.unit
-  const { data, error } = await client.from('properties').insert(row).select('*').single()
-  if (!error && data) return { ok: true, property: data as Property }
-
-  if (error?.code === '23505') {
-    const again = await selectHome(client, market, slug)
-    if (again.property) return { ok: true, property: again.property }
-  }
-  return {
-    ok: false,
-    field: error?.code === '23514' ? 'address_line' : null,
-    message: listingErrorMessage(error, 'We could not add that address. Check it and try again.'),
   }
 }
 

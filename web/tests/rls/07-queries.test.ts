@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { PAGE_SIZE } from '../../lib/listings/config.ts'
 import {
   countListings, countProperties, getActiveMarkets, getListingByShortId, getMarketByCity,
-  getPropertyById, getPropertyBySlug, getPropertyPageData, getPublicListingsForProperty,
+  getPropertyById, getPropertyByKey, getPropertyBySlug, getPropertyPageData, getPublicListingsForProperty,
   listProperties, listingFacets, searchListings, searchPropertiesByAddress, sitemapCounts, sitemapEntries,
 } from '../../lib/listings/queries.ts'
 import { Fixtures, anonClient, daysFromNow, rand, serviceClient, shortId } from './helpers.ts'
@@ -169,11 +169,12 @@ describe('rls 07: listings', () => {
     assert.deepEqual(await getPublicListingsForProperty('nope', db), [])
   })
 
-  test('14. getPropertyPageData returns the property, market, sales, listings and owner details', async () => {
+  test('14. getPropertyPageData returns the property, indexable flag, sales, listings and owner details', async () => {
     const data = await getPropertyPageData('zz', city.citySlug, homes.p1.address_slug, db)
     assert.ok(data)
     assert.equal(data.property.id, homes.p1.id)
-    assert.equal(data.market.zip, market.zip)
+    assert.equal(data.indexable, true, 'a public-records home is indexable')
+    assert.equal('market' in data, false)
     assert.deepEqual(data.sales.map((sale) => sale.sale_date), ['2020-08-15', '2016-01-10', '2012-03-01'])
     assert.equal(data.sales[1].price_cents, null)
     assert.equal(data.listings.length, 1)
@@ -189,6 +190,34 @@ describe('rls 07: listings', () => {
     const paused = await getPropertyPageData('zz', city.citySlug, homes.p7.address_slug, db)
     assert.deepEqual(paused?.listings, [])
     assert.equal(await getPropertyPageData('zz', city.citySlug, 'no-such-home', db), null)
+  })
+
+  test('14. getPropertyByKey finds a home by address key; added homes are indexable only with a listing or a verified claim and stay out of the directory', async () => {
+    const added = await fx.property({
+      zip: market.zip, state: 'ZZ', city: market.city,
+      address_line: `55 Lanetest ${rand(5)} Lane`, source: 'overture', source_ref: null, created_by: owner.id,
+    })
+    const addedCity = { state: 'ZZ', citySlug: added.city_slug as string }
+    const byKey = await getPropertyByKey('zz', added.city_slug, added.address_key, db)
+    assert.equal(byKey?.id, added.id)
+    assert.equal(await getPropertyByKey('zz', added.city_slug, 'no-such-key', db), null)
+
+    const page = () => getPropertyPageData('zz', added.city_slug, added.address_slug, db)
+    assert.equal((await page())?.indexable, false, 'no listing, no verified claim')
+
+    const { data: claim, error: claimError } = await service
+      .from('owner_claims').insert({ property_id: added.id, user_id: owner.id }).select('*').single()
+    assert.equal(claimError, null)
+    assert.equal((await page())?.indexable, false, 'a pending claim does not count')
+    const { error } = await service
+      .from('owner_claims')
+      .update({ status: 'verified', method: 'dev-auto', verified_at: new Date().toISOString() })
+      .eq('id', claim!.id)
+    assert.equal(error, null)
+    assert.equal((await page())?.indexable, true, 'a verified claim counts')
+
+    assert.equal(await countProperties(addedCity, db), 0, 'overture homes are not in the directory')
+    assert.deepEqual((await listProperties(addedCity, undefined, db)).rows, [])
   })
 
   test('14. searchListings: kind, location, price, beds and baths filters', async () => {

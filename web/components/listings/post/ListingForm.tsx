@@ -54,7 +54,12 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 type Props =
-  | { mode: 'create'; initial?: ListingFormValues; marketsPhrase: string }
+  | {
+      mode: 'create'
+      initial?: ListingFormValues
+      /** The place of an address the form was prefilled from ("List this home"); the server checks it. */
+      place?: { state: string; citySlug: string }
+    }
   | {
       mode: 'edit'
       initial: ListingFormValues
@@ -151,14 +156,17 @@ export function ListingForm(props: Props) {
                   required
                   defaultValue={value('zip')}
                   aria-invalid={bad('zip')}
-                  aria-describedby={described('zip', 'lf-zip-hint')}
+                  aria-describedby={described('zip')}
                 />
                 <FieldError id="lf-zip-error" message={errors.zip} />
               </div>
             </div>
-            <span className="muted ls-hint" id="lf-zip-hint">
-              Isotara Listings is live in {props.marketsPhrase} for now.
-            </span>
+            {props.place && (
+              <>
+                <input type="hidden" name="state" value={props.place.state} />
+                <input type="hidden" name="city_slug" value={props.place.citySlug} />
+              </>
+            )}
           </>
         )}
       </fieldset>

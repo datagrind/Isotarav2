@@ -6,7 +6,7 @@
 import { SITE_DESCRIPTION, SITE_NAME } from './config.ts'
 import { formatAddress, formatStreet } from './format.ts'
 import type { Property, PropertyPageData, PropertyType, PublicListingDetail } from './types.ts'
-import { absoluteUrl, photoUrl, propertyPath } from './urls.ts'
+import { absoluteUrl, cityPath, photoUrl, propertyPath } from './urls.ts'
 
 export type JsonLdNode = Record<string, unknown>
 
@@ -206,7 +206,7 @@ export function listingJsonLd(listing: PublicListingDetail, property: Property):
  * and the breadcrumb trail. With `focusShortId`, that listing's facts and photos describe the home.
  */
 export function propertyPageJsonLd(data: PropertyPageData, focusShortId?: string): JsonLdNode[] {
-  const { property, market, listings, ownerDetails } = data
+  const { property, listings, ownerDetails } = data
   const lead = listings.find((listing) => listing.short_id === focusShortId) ?? listings[0]
   const photoPaths = lead
     ? lead.photos.map((photo) => photo.storage_path)
@@ -221,7 +221,7 @@ export function propertyPageJsonLd(data: PropertyPageData, focusShortId?: string
     ...listings.map((listing) => listingJsonLd(listing, property)),
     breadcrumbJsonLd([
       { name: 'Home', path: '/' },
-      { name: `${market.city}, ${market.state}`, path: `/${market.state.toLowerCase()}/${market.city_slug}` },
+      { name: `${property.city}, ${property.state}`, path: cityPath(property) },
       { name: formatStreet(property), path: propertyPath(property) },
     ]),
   ]

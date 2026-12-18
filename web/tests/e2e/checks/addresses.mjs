@@ -1,0 +1,285 @@
+// Addresses anywhere in the US (docs/listings/ADDRESSES.md 4.6, 4.7 and 6.4): bare pages, the redirect
+// from another spelling, posting and claiming outside Citrus Heights, and addresses the files do not
+// have. Every real address is sampled from the local address files at run time and confirmed through
+// the reader; nothing is hard-coded except the made-up pieces (an invented house number, the ZIPs).
+import { randomId } from '../harness.mjs'
+import { canonicalLinks, jsonLdScripts, metaValues, visibleText } from '../lib/html.mjs'
+import { barePath, findAddress, otherSpelling, pickAddress, requireStore, sampleRows, sitemapPaths } from '../lib/addresses.mjs'
+import { lookupZip } from '../../../lib/listings/addresses/index.ts'
+
+const SEED = randomId(6)
+const SAN_DIEGO = '06073'
+const COUNTIES = { post: '06001', claim: '06085', absent: '06059', verified: '06013' }
+
+async function countProperties(ctx) {
+  const { count, error } = await ctx.db.from('properties').select('id', { count: 'exact', head: true })
+  if (error) throw new Error(error.message)
+  return count
+}
+
+const robotsOf = (html) => metaValues(html, 'robots').join(', ')
+
+/** Fills the rest of the post form (the address is already there) and posts. */
+async function fillAndPost(page, { title, price = '2150' }) {
+  await page.getByLabel(/Monthly rent|Asking price/).fill(price)
+  await page.getByLabel('Title').fill(title)
+  await page.getByLabel('Description').fill('A listing made by the verification suite.')
+  await page.getByRole('button', { name: 'Post listing' }).click()
+}
+
+const bare = {
+  name: 'bare-page',
+  phase: 'A',
+  proves: 'an address that only the address file knows renders a server-side bare page: 200, the address, noindex, a canonical to itself, breadcrumb structured data only, tract statistics, the claim and list links, in no sitemap, and opening it writes no row',
+  async run(ctx, t) {
+    const hit = await pickAddress(ctx, SAN_DIEGO, { citySlug: 'san-diego', seed: SEED })
+    const path = barePath(hit)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state} ${hit.zip} (county ${hit.countyFips}, tract ${hit.tractGeoid}) -> ${path}`)
+    const before = await countProperties(ctx)
+    const page = await ctx.fetchPage(path)
+    const text = visibleText(page.html)
+    t.check('the bare page answers 200 without JavaScript', page.status === 200, `got ${page.status}`)
+    t.check('the address line and San Diego are in the HTML', text.includes(hit.addressLine) && text.includes('San Diego'), text.slice(0, 200))
+    t.check('the robots meta holds noindex', /noindex/.test(robotsOf(page.html)), robotsOf(page.html))
+    t.check('the canonical link is its own URL', JSON.stringify(canonicalLinks(page.html)) === JSON.stringify([`${ctx.siteUrl}${path}`]), JSON.stringify(canonicalLinks(page.html)))
+    const blocks = jsonLdScripts(page.html).flatMap((raw) => [JSON.parse(raw)].flat())
+    t.check('the only structured data is a BreadcrumbList', jsonLdScripts(page.html).length === 1 && blocks.length === 1 && blocks[0]['@type'] === 'BreadcrumbList', JSON.stringify(blocks.map((block) => block['@type'])))
+    t.check('the page shows the tract statistics and names the Census tract', text.includes('Neighborhood statistics') && text.includes('Census tract'), 'missing')
+    t.check('the page offers the claim link', page.html.includes(`href="/claim/at/ca/${hit.citySlug}/${hit.addressSlug}"`))
+    t.check('the page offers the list link', page.html.includes(`href="/account/listings/new?at=ca/${hit.citySlug}/${hit.addressSlug}"`))
+    t.check('the page has no price, no listing and no sale history', !/Sale history|For rent|For sale/.test(text))
+    t.check('the URL is in no sitemap file', !(await sitemapPaths(ctx)).has(path))
+    t.check('opening the page created no row', (await countProperties(ctx)) === before)
+  },
+}
+
+const redirect = {
+  name: 'address-redirect',
+  phase: 'A',
+  proves: 'another spelling of an address in the file redirects with a 308 to its canonical URL',
+  async run(ctx, t) {
+    requireStore()
+    let found
+    for (const row of await sampleRows(SAN_DIEGO, { n: 600, seed: SEED, needTract: false })) {
+      const hit = await findAddress('CA', row.citySlug, row.addressSlug)
+      const other = hit && hit.addressSlug === row.addressSlug ? otherSpelling(hit) : null
+      if (other) {
+        found = { hit, other }
+        break
+      }
+    }
+    if (!found) throw new Error('no sampled address holds a word of the pair table')
+    const { hit, other } = found
+    const from = `/ca/${hit.citySlug}/${other}`
+    t.note(`${from} -> ${barePath(hit)}`)
+    const response = await ctx.fetchPage(from)
+    const location = response.headers.get('location')
+    t.check('the other spelling answers 308', response.status === 308, `got ${response.status}`)
+    t.check('Location is the canonical URL', location !== null && new URL(location, ctx.base).pathname === barePath(hit), String(location))
+    const canonical = await ctx.fetchPage(barePath(hit))
+    t.check('the canonical URL answers 200', canonical.status === 200, `got ${canonical.status}`)
+  },
+}
+
+const unknown = {
+  name: 'address-unknown',
+  phase: 'A',
+  proves: 'an address in no file and in no row is a 404',
+  async run(ctx, t) {
+    const page = await ctx.fetchPage('/ca/san-diego/999999-no-such-street-zz')
+    t.check('an unknown address answers 404', page.status === 404, `got ${page.status}`)
+    const wrongState = await ctx.fetchPage('/CA/san-diego/999999-no-such-street-zz')
+    t.check('an upper-case state answers 404', wrongState.status === 404, `got ${wrongState.status}`)
+  },
+}
+
+const post = {
+  name: 'post-anywhere',
+  phase: 'A',
+  proves: 'a new member posts at an address in another county: bare page, "List this home", the form is prefilled, one new overture home with county, tract and coordinates, then the page is indexable and in a sitemap',
+  async run(ctx, t) {
+    const hit = await pickAddress(ctx, COUNTIES.post, { seed: SEED })
+    const path = barePath(hit)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state} ${hit.zip} (county ${hit.countyFips}) -> ${path}`)
+    const user = await ctx.newUser('post-anywhere')
+    const title = `Listing at a sampled address ${randomId(5)}`
+    const { page, problems } = await ctx.launch()
+    const before = await countProperties(ctx)
+
+    await t.step('open the bare page and follow List this home', async () => {
+      await ctx.signIn(page, user.email, user.password, path)
+      await page.waitForURL(`${ctx.base}${path}`)
+      t.check('the bare page is noindex before anything is posted', /noindex/.test(robotsOf((await ctx.fetchPage(path)).html)))
+      await page.getByRole('link', { name: 'List this home' }).click()
+      await page.waitForURL(/\/account\/listings\/new\?at=/)
+      t.check('the form is prefilled with the street address', (await page.getByLabel('Street address').inputValue()) === hit.addressLine, await page.getByLabel('Street address').inputValue())
+      t.check('the form is prefilled with the ZIP code', (await page.getByLabel('ZIP code').inputValue()) === hit.zip, await page.getByLabel('ZIP code').inputValue())
+      t.check('the form carries the place of the address', (await page.locator('input[name=state]').inputValue()) === hit.state && (await page.locator('input[name=city_slug]').inputValue()) === hit.citySlug)
+    })
+
+    await t.step('post', async () => {
+      await fillAndPost(page, { title })
+      await page.waitForURL(/\/account\/listings\/[0-9a-f-]{36}\/edit\?created=1/)
+      t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+      const rows = await ctx.db.from('properties').select('*').eq('created_by', user.id)
+      const row = rows.data?.[0]
+      t.check('the home is an overture home created by the member', rows.data?.length === 1 && row.source === 'overture' && row.created_by === user.id, JSON.stringify(rows.data))
+      t.check('it carries the county code and the tract', row?.county_fips === hit.countyFips && row?.tract_geoid === hit.tractGeoid, `${row?.county_fips} ${row?.tract_geoid}`)
+      t.check('it carries the coordinates', typeof row?.lat === 'number' && typeof row?.lng === 'number', `${row?.lat} ${row?.lng}`)
+      t.check('its slug is the bare page slug', row?.address_slug === hit.addressSlug && row?.city_slug === hit.citySlug, `${row?.city_slug}/${row?.address_slug}`)
+      t.check('its county is the full name from the file', row?.county === hit.county, String(row?.county))
+    })
+
+    await t.step('the page and the sitemap', async () => {
+      const home = await ctx.fetchPage(path)
+      t.check('the page answers 200 and shows the listing', home.status === 200 && visibleText(home.html).includes(title), `status ${home.status}`)
+      t.check('the page no longer carries noindex', !/noindex/.test(robotsOf(home.html)), robotsOf(home.html))
+      t.check('the URL is in a sitemap file', (await sitemapPaths(ctx)).has(path))
+      const redirected = await ctx.fetchPage(`/claim/at/ca/${hit.citySlug}/${hit.addressSlug}`)
+      t.check('the claim-at page sends a visitor who is signed out to sign-in', [302, 303, 307].includes(redirected.status), `got ${redirected.status}`)
+    })
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
+const claim = {
+  name: 'claim-anywhere',
+  phase: 'A',
+  proves: 'a new member claims an address in another county from its bare page: one new overture home and one pending claim; the page stays noindex and out of the sitemaps; the claim-at page then sends the member to /claim/{id}',
+  async run(ctx, t) {
+    const hit = await pickAddress(ctx, COUNTIES.claim, { seed: SEED })
+    const path = barePath(hit)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state} ${hit.zip} (county ${hit.countyFips}) -> ${path}`)
+    const user = await ctx.newUser('claim-anywhere')
+    const { page, context, problems } = await ctx.launch()
+    const before = await countProperties(ctx)
+    let propertyId
+
+    await t.step('claim from the bare page', async () => {
+      await ctx.signIn(page, user.email, user.password, path)
+      await page.waitForURL(`${ctx.base}${path}`)
+      await page.getByRole('link', { name: 'Claim this home' }).click()
+      await page.waitForURL(`${ctx.base}/claim/at/ca/${hit.citySlug}/${hit.addressSlug}`)
+      t.check('the claim-at page shows the address and the claim button', (await page.locator('h1').innerText()).includes(hit.addressLine) && (await page.getByRole('button', { name: 'Yes, claim this home' }).count()) === 1)
+      t.check('the claim-at page asks for no ZIP (the record has one)', (await page.locator('input[name=zip]').count()) === 0)
+      t.check('the claim-at page is not indexable', /noindex/.test(await page.locator('meta[name=robots]').getAttribute('content')))
+      await page.getByRole('button', { name: 'Yes, claim this home' }).click()
+      await page.waitForURL(/\/account\/homes\/[0-9a-f-]{36}/)
+      propertyId = page.url().match(/homes\/([0-9a-f-]{36})/)[1]
+    })
+
+    await t.step('rows', async () => {
+      t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+      const home = await ctx.db.from('properties').select('*').eq('id', propertyId).single()
+      t.check('the home is an overture home created by the member', home.data?.source === 'overture' && home.data?.created_by === user.id && home.data?.address_slug === hit.addressSlug, JSON.stringify(home.data))
+      const claims = await ctx.db.from('owner_claims').select('*').eq('property_id', propertyId)
+      t.check('one claim, pending, by the member', claims.data?.length === 1 && claims.data[0].status === 'pending' && claims.data[0].user_id === user.id, JSON.stringify(claims.data))
+    })
+
+    await t.step('the page and the sitemap', async () => {
+      const home = await ctx.fetchPage(path)
+      t.check('the page answers 200', home.status === 200, `got ${home.status}`)
+      t.check('the page still carries noindex while the claim is pending', /noindex/.test(robotsOf(home.html)), robotsOf(home.html))
+      t.check('the URL is in no sitemap file', !(await sitemapPaths(ctx)).has(path))
+      const again = await context.request.get(`${ctx.base}/claim/at/ca/${hit.citySlug}/${hit.addressSlug}`, { maxRedirects: 0 })
+      const location = again.headers().location ?? ''
+      t.check('the claim-at page now redirects to /claim/{id}', [302, 303, 307].includes(again.status()) && new URL(location, ctx.base).pathname === `/claim/${propertyId}`, `${again.status()} ${location}`)
+    })
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
+const notInFiles = {
+  name: 'address-not-in-files',
+  phase: 'A',
+  proves: 'an invented house number on a real street, an address in Honolulu (no address file for Hawaii) and an unknown ZIP: the first two create a user home placed by the ZIP reference, the third is refused with no row',
+  async run(ctx, t) {
+    requireStore()
+    // (a) a real street, an invented number the reader confirms is absent
+    const base = await pickAddress(ctx, COUNTIES.absent, { seed: SEED })
+    const info = await lookupZip(base.zip)
+    const cities = [...new Set([base.citySlug, ...(info?.cities.map((city) => city.slug) ?? [])])]
+    let invented
+    for (let offset = 1; offset <= 400 && !invented; offset += 1) {
+      const line = `${Number(base.number) + offset} ${base.street}`
+      const slug = line.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      const hits = await Promise.all(cities.map((city) => findAddress(base.state, city, slug)))
+      if (hits.every((found) => found === null)) invented = line
+    }
+    if (!invented || !info) throw new Error('could not invent an absent house number')
+    t.note(`street of ${base.addressLine}, ${base.city}; invented ${invented}, ZIP ${base.zip}`)
+
+    const user = await ctx.newUser('not-in-files')
+    const { page, problems } = await ctx.launch()
+    await ctx.signIn(page, user.email, user.password, '/account/listings/new')
+    await page.waitForURL(`${ctx.base}/account/listings/new`)
+
+    await t.step('(a) an invented number on a real street', async () => {
+      const before = await countProperties(ctx)
+      await page.getByLabel('Street address').fill(invented)
+      await page.getByLabel('ZIP code').fill(base.zip)
+      await fillAndPost(page, { title: `Invented number ${randomId(5)}` })
+      await page.waitForURL(/edit\?created=1/)
+      t.check('one new home row', (await countProperties(ctx)) === before + 1)
+      const row = (await ctx.db.from('properties').select('*').eq('created_by', user.id).eq('address_line', invented)).data?.[0]
+      t.check('it is a user home with the city and state of the ZIP', row?.source === 'user' && row?.city === info.cities[0].name && row?.state === info.state, JSON.stringify(row))
+      t.check('it has no coordinates and no tract', row?.lat === null && row?.tract_geoid === null)
+    })
+
+    await t.step('(b) an address in Honolulu', async () => {
+      const before = await countProperties(ctx)
+      const line = `${2000 + Math.floor(Math.random() * 7000)} Kalakaua Ave`
+      t.note(`Honolulu: ${line}, 96815`)
+      await page.goto(`${ctx.base}/account/listings/new`)
+      await page.getByLabel('Street address').fill(line)
+      await page.getByLabel('ZIP code').fill('96815')
+      await fillAndPost(page, { title: `Honolulu listing ${randomId(5)}` })
+      await page.waitForURL(/edit\?created=1/)
+      t.check('one new home row', (await countProperties(ctx)) === before + 1)
+      const row = (await ctx.db.from('properties').select('*').eq('created_by', user.id).eq('address_line', line)).data?.[0]
+      t.check('it is a user home in Honolulu, HI, Honolulu County (15003)', row?.source === 'user' && row?.state === 'HI' && row?.city === 'Honolulu' && row?.county === 'Honolulu County' && row?.county_fips === '15003', JSON.stringify(row))
+    })
+
+    await t.step('(c) an unknown ZIP code', async () => {
+      const before = await countProperties(ctx)
+      await page.goto(`${ctx.base}/account/listings/new`)
+      await page.getByLabel('Street address').fill('12 Nowhere Road')
+      await page.getByLabel('ZIP code').fill('00000')
+      await fillAndPost(page, { title: 'Unknown ZIP' })
+      await page.locator('#lf-zip-error').waitFor()
+      const message = await page.locator('#lf-zip-error').innerText()
+      t.check('the form says we do not know the ZIP code', message.includes('We do not know the ZIP code 00000'), message)
+      t.check('no row was created', (await countProperties(ctx)) === before)
+    })
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
+// Phase B: the local verifier is on, so the claim is verified at once.
+const verified = {
+  name: 'claim-anywhere-verified',
+  phase: 'B',
+  proves: 'claiming an address in another county with the local verifier on ends with a verified claim: the page is indexable and in a sitemap',
+  async run(ctx, t) {
+    const hit = await pickAddress(ctx, COUNTIES.verified, { seed: SEED })
+    const path = barePath(hit)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state} ${hit.zip} (county ${hit.countyFips}) -> ${path}`)
+    const user = await ctx.newUser('claim-verified')
+    const { page, problems } = await ctx.launch()
+    await ctx.signIn(page, user.email, user.password, path)
+    await page.waitForURL(`${ctx.base}${path}`)
+    t.check('the bare page is noindex before the claim', /noindex/.test(robotsOf((await ctx.fetchPage(path)).html)))
+    await page.getByRole('link', { name: 'Claim this home' }).click()
+    await page.getByRole('button', { name: 'Yes, claim this home' }).click()
+    await page.waitForURL(/\/account\/homes\/[0-9a-f-]{36}/)
+    const propertyId = page.url().match(/homes\/([0-9a-f-]{36})/)[1]
+    const claims = await ctx.db.from('owner_claims').select('*').eq('property_id', propertyId)
+    t.check('the claim is verified', claims.data?.length === 1 && claims.data[0].status === 'verified' && claims.data[0].user_id === user.id, JSON.stringify(claims.data))
+    const home = await ctx.fetchPage(path)
+    t.check('the page answers 200 with no noindex', home.status === 200 && !/noindex/.test(robotsOf(home.html)), `status ${home.status}, robots "${robotsOf(home.html)}"`)
+    t.check('the URL is in a sitemap file', (await sitemapPaths(ctx)).has(path))
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
+export const addressChecks = [bare, redirect, unknown, post, claim, notInFiles, verified]

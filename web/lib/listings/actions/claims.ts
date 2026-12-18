@@ -1,16 +1,21 @@
 'use server'
 // "Are you the owner?": create a claim, and save what the claimant knows about the home.
 // Everything runs as the signed-in user, so row-level security applies. The service-role client is
-// touched only inside the ownership verifier, and only when the local dev verifier is enabled.
+// touched in two places only: inside the ownership verifier (only when the local dev verifier is
+// enabled) and inside findOrCreateHome, which creates the home of an address that has no row yet.
 
+import { findAddress } from '../addresses/index.ts'
+import type { AddressHit } from '../addresses/index.ts'
 import { createServerSupabase } from '../../supabase/server.ts'
 import { createServiceClient } from '../../supabase/service.ts'
 import { getUser } from '../../supabase/session.ts'
 import { getClaimForProperty, getOwnerDetails, dbErrorMessage } from '../account/claims.ts'
+import { findOrCreateHome } from '../homes.ts'
+import { homeDeps } from '../homes-server.ts'
 import { getPropertyById } from '../queries.ts'
 import { revalidateHome } from '../revalidate.ts'
 import type { FormState, OwnerClaim, Property } from '../types.ts'
-import { accountHomePath, claimPath, signInPath } from '../urls.ts'
+import { accountHomePath, claimAtPath, claimPath, signInPath } from '../urls.ts'
 import { isUuid } from '../slug.ts'
 import { getOwnershipVerifier } from '../verification/ownership.ts'
 import { formValues, validateOwnerDetails } from '../validation.ts'
@@ -21,22 +26,17 @@ function propertyIdOf(form: FormData): string {
   return typeof value === 'string' && isUuid(value) ? value : ''
 }
 
-export async function createClaim(_prev: FormState, form: FormData): Promise<FormState> {
-  const propertyId = propertyIdOf(form)
-  if (!propertyId) return { ok: false, message: 'We could not find that home. Go back and try again.' }
-
-  const user = await getUser()
-  if (!user) redirect(signInPath(claimPath(propertyId)))
-  const userId = user.id
-
-  const property = await getPropertyById(propertyId)
-  if (!property) return { ok: false, message: 'We could not find that home. Go back and try again.' }
-
+/**
+ * Records the signed-in user's claim on a home and starts verification. The claim goes through the
+ * user's own client, so row-level security applies. `homeCreated` is true when this request made the
+ * home row: the cached bare page of that address must then be replaced, whatever the claim's status.
+ */
+async function claimHome(userId: string, property: Property, homeCreated: boolean): Promise<FormState> {
   const supabase = await createServerSupabase()
   // Only the home and the user: the database sets the status to pending.
   const { data, error } = await supabase
     .from('owner_claims')
-    .insert({ property_id: propertyId, user_id: userId })
+    .insert({ property_id: property.id, user_id: userId })
     .select('*')
     .single()
 
@@ -45,16 +45,76 @@ export async function createClaim(_prev: FormState, form: FormData): Promise<For
   }
 
   // A unique violation means this user already claimed the home: success, nothing more to start.
+  let revalidated = false
   if (data) {
     try {
       const verifier = getOwnershipVerifier({ serviceClient: createServiceClient })
       const started = await verifier.start(data as OwnerClaim, property)
-      if (started.status === 'verified') await revalidateHome(property)
+      if (started.status === 'verified') {
+        await revalidateHome(property)
+        revalidated = true
+      }
     } catch {
       // The claim exists and stays pending; verification can be started again later.
     }
   }
-  redirect(accountHomePath(propertyId))
+  if (homeCreated && !revalidated) await revalidateHome(property)
+  redirect(accountHomePath(property.id))
+}
+
+export async function createClaim(_prev: FormState, form: FormData): Promise<FormState> {
+  const propertyId = propertyIdOf(form)
+  if (!propertyId) return { ok: false, message: 'We could not find that home. Go back and try again.' }
+
+  const user = await getUser()
+  if (!user) redirect(signInPath(claimPath(propertyId)))
+
+  const property = await getPropertyById(propertyId)
+  if (!property) return { ok: false, message: 'We could not find that home. Go back and try again.' }
+
+  return claimHome(user.id, property, false)
+}
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** "Are you the owner?" for an address that has no home row yet: the server creates the home, then the claim. */
+export async function createClaimAt(_prev: FormState, form: FormData): Promise<FormState> {
+  const state = String(form.get('state') ?? '')
+  const city = String(form.get('city') ?? '')
+  const address = String(form.get('address') ?? '')
+  const notFound: FormState = { ok: false, message: 'We could not find that address. Go back and try again.' }
+  if (!/^[a-z]{2}$/.test(state) || !SLUG.test(city) || !SLUG.test(address)) return notFound
+
+  const user = await getUser()
+  if (!user) redirect(signInPath(claimAtPath({ state, city_slug: city, address_slug: address })))
+
+  let hit: AddressHit | null
+  try {
+    hit = await findAddress(state, city, address)
+  } catch {
+    return { ok: false, message: 'We could not look up that address. Try again in a moment.' }
+  }
+  if (!hit) return notFound
+
+  let zip = hit.zip
+  if (!zip) {
+    zip = String(form.get('zip') ?? '').trim()
+    if (!/^\d{5}$/.test(zip)) return { ok: false, errors: { zip: 'Enter the 5-digit ZIP code.' }, values: { zip } }
+  }
+
+  const home = await findOrCreateHome(homeDeps(user.id), {
+    addressLine: hit.addressLine,
+    unit: null,
+    zip,
+    state: hit.state,
+    citySlug: hit.citySlug,
+  })
+  if (!home.ok) {
+    return home.field === 'zip'
+      ? { ok: false, errors: { zip: home.message }, values: { zip } }
+      : { ok: false, message: home.message, values: { zip } }
+  }
+  return claimHome(user.id, home.property, home.created)
 }
 
 const FEATURE_ECHO = ['description', 'beds', 'baths', 'sqft', 'features'] as const

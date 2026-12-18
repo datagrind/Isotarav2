@@ -283,3 +283,33 @@ join homes h on h.state = s.state and h.city_slug = s.city_slug
 group by s.state, s.city_slug, s.city;
 
 grant select on listings.public_cities to anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 9. Isotara listings compare addresses by key
+-- ---------------------------------------------------------------------------
+
+-- A home created from the address files can carry another spelling of the street (`Lane` against
+-- `Ln`) and the file's ZIP, so the check that an Isotara listing sits on the rental's own home no
+-- longer compares the exact slug and the ZIP. It now needs the same state, the same address key
+-- (with or without the rental's unit label) and either the same ZIP or the same city.
+create or replace function listings.owns_managed_rental(p_source_ref text, p_property_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from listings.managed_rentals r
+    join listings.properties p on p.id = p_property_id
+    where r.source_ref = p_source_ref
+      and r.owner_user_id = (select auth.uid())
+      and p.state = pg_catalog.upper(r.state)
+      and p.address_key in (
+        listings.address_key(listings.slugify(r.address_line)),
+        listings.address_key(listings.slugify(pg_catalog.concat_ws(' ', r.address_line, r.unit_label)))
+      )
+      and (p.zip = r.zip or p.city_slug = listings.slugify(r.city))
+  )
+$$;

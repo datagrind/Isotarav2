@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
-import { Fixtures, anonClient, daysFromNow, rand, serviceClient } from './helpers.ts'
+import { Fixtures, anonClient, daysFromNow, rand, serviceClient, shortId } from './helpers.ts'
 
 const service = serviceClient()
 const anon = anonClient()
@@ -223,5 +223,70 @@ describe('rls 08: sitemap_properties and public_cities', () => {
     const tie = await anon.from('public_cities').select('city, home_count').eq('state', 'ZZ').eq('city_slug', slug).single()
     assert.equal(tie.data?.city, 'Alt Town')
     assert.equal(tie.data?.home_count, 4)
+  })
+})
+
+describe('rls 08: Isotara listings compare addresses by key', () => {
+  // A rental on "{n} {street} Lane" in ZIP 95610, Citrus Heights.
+  async function rentalOn(userId: string, over: Record<string, unknown> = {}) {
+    const number = 10000 + Math.floor(Math.random() * 80000)
+    const street = `Keytest ${rand(5)}`
+    const sourceRef = `rls-${rand(12)}`
+    const { error } = await service.from('managed_rentals').insert({
+      owner_user_id: userId,
+      source_ref: sourceRef,
+      address_line: `${number} ${street} Lane`,
+      city: 'Citrus Heights',
+      state: 'CA',
+      zip: '95610',
+      monthly_rent_cents: 200000,
+      ...over,
+    })
+    assert.equal(error, null)
+    return { sourceRef, number, street }
+  }
+  const post = (user: Awaited<ReturnType<Fixtures['user']>>, propertyId: string, sourceRef: string) =>
+    user.client.from('listings').insert({
+      short_id: shortId(),
+      property_id: propertyId,
+      kind: 'rent',
+      price_cents: 200000,
+      title: 'From Isotara',
+      description: 'Rental',
+      posted_by: user.id,
+      source: 'isotara',
+      source_ref: sourceRef,
+    })
+
+  test('9. a home whose slug is another spelling of the rental address is accepted', async () => {
+    const user = await fx.user('isotara-key')
+    const { sourceRef, number, street } = await rentalOn(user.id)
+    const home = await serverHome({ zip: '95610', city: 'Citrus Heights', address_line: `${number} ${street} Ln`, created_by: user.id })
+    assert.equal(home.error, null)
+    const accepted = await post(user, home.data!.id, sourceRef)
+    assert.equal(accepted.error, null, 'Lane against Ln')
+  })
+
+  test('9. a home with another address key is refused', async () => {
+    const user = await fx.user('isotara-key-other')
+    const { sourceRef, number, street } = await rentalOn(user.id)
+    const home = await serverHome({ zip: '95610', city: 'Citrus Heights', address_line: `${number + 2} ${street} Ln`, created_by: user.id })
+    assert.equal(home.error, null)
+    const refused = await post(user, home.data!.id, sourceRef)
+    assert.ok(refused.error, 'another house number')
+  })
+
+  test('9. a home with the same key but another ZIP and another city is refused; the same city alone is enough', async () => {
+    const user = await fx.user('isotara-key-place')
+    const { sourceRef, number, street } = await rentalOn(user.id)
+    const farAway = await serverHome({ zip: '92101', city: 'San Diego', address_line: `${number} ${street} Ln`, created_by: user.id })
+    assert.equal(farAway.error, null)
+    const refused = await post(user, farAway.data!.id, sourceRef)
+    assert.ok(refused.error, 'both the ZIP and the city differ')
+
+    const otherZip = await serverHome({ zip: '95621', city: 'Citrus Heights', address_line: `${number} ${street} Ln`, created_by: user.id })
+    assert.equal(otherZip.error, null)
+    const accepted = await post(user, otherZip.data!.id, sourceRef)
+    assert.equal(accepted.error, null, 'the same city, the file ZIP differs')
   })
 })

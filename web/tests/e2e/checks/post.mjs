@@ -6,7 +6,7 @@ import { h1Texts, metaValues, visibleText } from '../lib/html.mjs'
 export default {
   name: 'post',
   phase: 'A',
-  proves: 'posting a rental works end to end and shows on its page, landing page and search; pause, resume, renew and close behave; a ZIP outside the markets is refused; a user-added home is indexable only while it has a public listing',
+  proves: 'posting a rental works end to end and shows on its page, landing page and search; pause, resume, renew and close behave; a ZIP outside Citrus Heights creates a user home in the first city of its ZIP (90210 is in Los Angeles County, which is not in the address files); a user-added home is indexable only while it has a public listing',
   async run(ctx, t) {
     const stamp = randomId(6)
     const email = `verify-poster-${stamp}@example.test`
@@ -57,21 +57,29 @@ export default {
       t.check('the error summary is an alert', (await page.locator('form [role=alert]').count()) >= 1)
     })
 
-    await t.step('a ZIP outside the markets', async () => {
+    await t.step('a ZIP outside Citrus Heights', async () => {
+      // 90210 is in Los Angeles County, which is not in the address files: the home is a `user` home
+      // placed by the ZIP reference.
       const propertiesBefore = await countRows('properties')
       const listingsBefore = await countRows('listings')
-      await page.getByLabel('Street address').fill(street)
+      const hillsStreet = `${10000 + Math.floor(Math.random() * 89999)} Verifybeverly Drive`
+      const hillsSlug = hillsStreet.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      await page.getByLabel('Street address').fill(hillsStreet)
       await page.getByLabel('ZIP code').fill('90210')
-      await page.getByLabel(/Monthly rent|Asking price/).fill('2450')
-      await page.getByLabel('Title').fill(title)
-      await page.getByLabel('Description').fill('A bright three bedroom home with a fenced yard.\nPets considered.')
+      await page.getByLabel(/Monthly rent|Asking price/).fill('6450')
+      await page.getByLabel('Title').fill(`Hillside rental ${stamp}`)
+      await page.getByLabel('Description').fill('A hillside rental with a view.')
       await page.getByLabel('Name', { exact: true }).fill('Poster Tester')
       await page.getByLabel('Email').fill(email)
       await page.getByRole('button', { name: 'Post listing' }).click()
-      await page.locator('#lf-zip-error', { hasText: /not live/ }).waitFor()
-      t.check('a ZIP outside the active markets is refused with a field error', /not live in 90210/.test(await page.locator('#lf-zip-error').innerText()), await page.locator('#lf-zip-error').innerText())
-      t.check('the refused ZIP created no home and no listing', (await countRows('properties')) === propertiesBefore && (await countRows('listings')) === listingsBefore)
-      t.check('the typed street is kept', (await page.getByLabel('Street address').inputValue()) === street)
+      await page.waitForURL(/\/account\/listings\/[0-9a-f-]{36}\/edit\?created=1/)
+      t.check('posting in 90210 creates one home and one listing', (await countRows('properties')) === propertiesBefore + 1 && (await countRows('listings')) === listingsBefore + 1)
+      const home = ctx.sql(`select p.source, p.city, p.state, p.zip, p.county is not null, p.created_by = (select id from auth.users where email='${email}') from listings.properties p where p.address_slug='${hillsSlug}'`)
+      // The ZIP reference lists Los Angeles first and Beverly Hills second for 90210; with no place hint the first city is used.
+      t.check('the home is a user home in Los Angeles, CA (first city of 90210) with the typed ZIP and a county, created by the poster', home === 'user|Los Angeles|CA|90210|t|t', home)
+      const county = ctx.sql(`select county from listings.properties where address_slug='${hillsSlug}'`)
+      t.check('its county is a Los Angeles one', county.startsWith('Los Angeles'), county)
+      await page.goto(`${ctx.base}/account/listings/new`)
     })
 
     await t.step('a valid rental at a new address', async () => {
@@ -80,7 +88,15 @@ export default {
       const indexBefore = await ctx.fetchPage('/sitemap.xml')
       const fileBefore = await ctx.fetchPage('/sitemaps/listings-1.xml')
       t.check('before the post no sitemap lists the address', indexBefore.status === 200 && !fileBefore.html.includes(publicPath), `index ${indexBefore.status}, file ${fileBefore.status}`)
+      await page.getByLabel('Street address').fill(street)
       await page.getByLabel('ZIP code').fill('95610')
+      await page.getByLabel(/Monthly rent|Asking price/).fill('2450')
+      await page.getByLabel('Title').fill(title)
+      await page.getByLabel('Description').fill('A bright three bedroom home with a fenced yard.\nPets considered.')
+      await page.getByLabel('Name', { exact: true }).fill('Poster Tester')
+      await page.getByLabel('Email').fill(email)
+      await page.getByLabel('Bedrooms').fill('3')
+      await page.getByLabel('Unit label (optional)').fill('Main house')
       await page.getByLabel('Bathrooms').fill('2')
       await page.getByLabel('Living area (sq ft)').fill('1,400')
       await page.getByRole('button', { name: 'Post listing' }).click()
