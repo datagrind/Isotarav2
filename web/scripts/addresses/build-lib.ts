@@ -33,8 +33,38 @@ const TRACT_URL = 'https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_tra
 const TRACT_ZIP = 'cb_2025_us_tract_500k.zip'
 const ZCTA_URL = 'https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520'
 const ZCTA_FILES = ['place20', 'county20', 'cousub20'].map((name) => `tab20_zcta520_${name}_natl.txt`)
-const EXCLUDED_LICENSE = 'LicenseRef-Proprietary'
 const ALLOWED_FILE = new URL('./sources-allowed.json', import.meta.url)
+
+/**
+ * The licence tags a record may carry without anyone's approval (ADDRESS_FILES.md 5.1). A record
+ * with any other tag, with no tag, or with more than one source is left out unless its dataset is
+ * listed in sources-allowed.json. Release 2026-12-16.0 uses these six tags and
+ * LicenseRef-Proprietary, and every record has exactly one source. A tag that a later release adds
+ * stays out until it is added here.
+ */
+export const OPEN_LICENSES: readonly string[] = [
+  'LicenseRef-Public-Domain-US',
+  'LicenseRef-Public-Domain-US-CA-Law',
+  'LicenseRef-Public-Domain-US-FL-Law',
+  'CC-BY-4.0',
+  'CC0-1.0',
+  'PDDL-1.0',
+]
+const SEVERAL_SOURCES = 'more than one source'
+const NO_LICENSE = 'no licence'
+
+/**
+ * SQL over the columns src_dataset, src_license and nsrc: true for a record that is left out for its
+ * licence. It is never NULL, so `NOT (...)` keeps exactly the other records.
+ */
+export function leftOutSql(allowed: readonly string[]): string {
+  const open = `(${OPEN_LICENSES.map(lit).join(', ')})`
+  const notApproved = allowed.length > 0 ? `coalesce(src_dataset, '') NOT IN (${allowed.map(lit).join(', ')})` : 'TRUE'
+  return `((src_license IS NULL OR src_license NOT IN ${open} OR nsrc IS NULL OR nsrc <> 1) AND ${notApproved})`
+}
+
+/** SQL: the reason a left-out record is counted under in index.json (its licence tag, when it has one). */
+export const LEFT_OUT_REASON_SQL = `CASE WHEN nsrc IS NULL OR nsrc <> 1 THEN ${lit(SEVERAL_SOURCES)} ELSE coalesce(src_license, ${lit(NO_LICENSE)}) END`
 
 export interface BuildOptions {
   /** 'ALL' or a list of postal codes. */
@@ -317,22 +347,24 @@ async function buildState(
 ): Promise<StateReport> {
   const raw = `${options.work}/raw/v=${release}`
   const stateDir = `${raw}/state=${st}`
-  const columns = 'id, number, street, unit, postcode, postal_city, lvl2, lon, lat, src_dataset, src_license'
+  const columns = 'id, number, street, unit, postcode, postal_city, lvl2, lon, lat, src_dataset, src_license, nsrc'
   const source = existsSync(stateDir)
     ? `(SELECT ${columns} FROM read_parquet(${lit(`${stateDir}/*.parquet`)}))`
-    : `(SELECT NULL::VARCHAR id, NULL::VARCHAR number, NULL::VARCHAR street, NULL::VARCHAR unit, NULL::VARCHAR postcode, NULL::VARCHAR postal_city, NULL::VARCHAR lvl2, 0::DOUBLE lon, 0::DOUBLE lat, NULL::VARCHAR src_dataset, NULL::VARCHAR src_license WHERE false)`
+    : `(SELECT NULL::VARCHAR id, NULL::VARCHAR number, NULL::VARCHAR street, NULL::VARCHAR unit, NULL::VARCHAR postcode, NULL::VARCHAR postal_city, NULL::VARCHAR lvl2, 0::DOUBLE lon, 0::DOUBLE lat, NULL::VARCHAR src_dataset, NULL::VARCHAR src_license, 1::BIGINT nsrc WHERE false)`
   const count = async (sql: string) => Number((await db.one(sql))[0])
-  const lic = lit(EXCLUDED_LICENSE)
-  const allowedSql = allowed.length > 0 ? `(${allowed.map(lit).join(',')})` : `('')`
+  const leftOut = leftOutSql(allowed)
 
   // 0. read, leave out, drop
   await db.exec(`CREATE OR REPLACE TEMP TABLE raw_st AS SELECT ${columns} FROM ${source}`)
   const records = await count('SELECT count(*) FROM raw_st')
-  const excl = await db.rows(`SELECT src_dataset, count(*) FROM raw_st WHERE src_license = ${lic} AND src_dataset NOT IN ${allowedSql} GROUP BY 1`)
+  const excl = await db.rows(
+    `SELECT coalesce(src_dataset, '(no dataset)'), ${LEFT_OUT_REASON_SQL}, count(*) FROM raw_st WHERE ${leftOut} GROUP BY 1, 2 ORDER BY 1, 2`,
+  )
   let excludedLicense = 0
-  for (const [dataset, n] of excl) {
+  for (const [dataset, reason, n] of excl) {
     const name = String(dataset)
-    totals.excluded.set(name, [EXCLUDED_LICENSE, (totals.excluded.get(name)?.[1] ?? 0) + Number(n)])
+    const before = totals.excluded.get(name)
+    totals.excluded.set(name, [before?.[0] ?? String(reason), (before?.[1] ?? 0) + Number(n)])
     excludedLicense += Number(n)
   }
   await db.exec(`
@@ -342,7 +374,7 @@ async function buildState(
            CASE WHEN okcity(postal_city) THEN titlecase(clean(postal_city)) WHEN okcity(lvl2) THEN titlecase(clean(lvl2)) END AS city_raw,
            lon, lat, src_dataset AS src, src_license AS lic
     FROM raw_st
-    WHERE NOT (src_license = ${lic} AND src_dataset NOT IN ${allowedSql})
+    WHERE NOT ${leftOut}
       AND number IS NOT NULL AND street IS NOT NULL AND clean(number) <> '' AND clean(street) <> ''`)
   await db.exec('DROP TABLE raw_st')
   const nRec = await count('SELECT count(*) FROM rec')

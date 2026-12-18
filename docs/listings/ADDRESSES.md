@@ -605,7 +605,7 @@ coordinate lookup for hand-added homes (E0).
 | A cold server pays for footers again | First lookup per county about 0.5 s; the very first lookup of a process about 1.0 s | Footers are cached in memory and are small (12 KB for the median county, 379 KB for Los Angeles County) |
 | FEMA does not answer | No flood zone on that page view | Time limit, cached answers, the slot stays empty |
 | Overture changes its schema | The monthly build fails | The refresh stops before the switch; the site keeps the old release |
-| A source's licence terms | A source has to be dropped or may be added | Custom-terms datasets are out unless listed in `sources-allowed.json`; `src` is kept per row |
+| A source's licence terms | A source has to be dropped or may be added | Custom-terms datasets are out unless listed in `sources-allowed.json`; `src` is kept per row. The build keeps only records with one of six known open licence tags, so a dataset that a later release adds under a new tag stays out until someone looks at it (`ADDRESS_FILES.md` 5.1) |
 | Wrong city for an address | The page sits under an unexpected city URL | A known limit of the source. Once a home has a row, its city no longer changes with later releases |
 | The refresh does not fit a standard GitHub runner (about 14 GB of free disk and 7 GB of memory on a private repository; the build needs about 12 GB and 4.3 GB) | The scheduled run fails | The workflow frees disk first; the build runs one state at a time and takes `--memory` and `--threads`; if it still does not fit, the refresh runs by hand |
 | Read operations exceed the free 10 million | $0.36 per further million | Hourly page cache, per-visitor limit on suggestions, a notification |

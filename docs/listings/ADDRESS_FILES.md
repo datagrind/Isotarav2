@@ -102,10 +102,17 @@ ZIP reference of section 8, which is written at the end from all built states.
 
 In this order, and counted in `index.json`:
 
-1. `excluded_license`: the record's `src_license` is `LicenseRef-Proprietary` and its `src_dataset`
-   is not listed in `web/scripts/addresses/sources-allowed.json` (a JSON array of dataset names,
-   empty today). Ben approves datasets one by one from `DATA_LICENSES.md`; approving one means
-   adding its name to that file.
+1. `excluded_license`: the record's `src_license` is not one of the six open tags below, or the
+   record has no licence tag, or it does not have exactly one source (`nsrc`); and its
+   `src_dataset` is not listed in `web/scripts/addresses/sources-allowed.json` (a JSON array of
+   dataset names, empty today). The open tags are `LicenseRef-Public-Domain-US`,
+   `LicenseRef-Public-Domain-US-CA-Law`, `LicenseRef-Public-Domain-US-FL-Law`, `CC-BY-4.0`,
+   `CC0-1.0` and `PDDL-1.0` (`OPEN_LICENSES` in `build-lib.ts`). In release `2026-12-16.0` every
+   record has one source and one of seven tags, so this leaves out exactly the 41
+   `LicenseRef-Proprietary` datasets. A tag that a later release introduces stays out, and is
+   counted under its own name in `index.json`, until it is added to the list. Ben approves
+   datasets one by one from `DATA_LICENSES.md`; approving one means adding its name to
+   `sources-allowed.json`.
 2. `no_number_or_street`: `number` or `street` is missing or empty after cleaning.
 3. `no_county`: no county could be found (5.3).
 4. `no_key`: the house number or the street has no letters or digits, or the city slug is empty.
@@ -221,7 +228,8 @@ being the default city of the ZIP.
  "sources":{"National Address Database":["LicenseRef-Public-Domain-US",123456]}}
 ```
 
-`excluded` counts records left out by 5.1; `sources` counts addresses per source dataset with its
+`excluded` counts records left out by 5.1 rule 1, per dataset, with the reason: the licence tag,
+or `no licence`, or `more than one source`. `sources` counts addresses per source dataset with its
 licence tag. The data-sources page is built from `sources`.
 
 ## 7. Reader
