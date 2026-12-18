@@ -1,0 +1,95 @@
+# Monthly refresh of the Isotara Listings address files (docs/listings/ADDRESSES.md section 4.4).
+#
+# Builds the newest Overture Maps release into Parquet files, checks the build against the live
+# release, uploads it to the R2 bucket and switches current.json. If a check fails nothing is
+# uploaded and the site keeps reading the old release.
+#
+# Needs, in the repository settings:
+#   secrets   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY   (the write token of the bucket)
+#   variable  R2_ACCOUNT_ID                            (the Cloudflare account id)
+#
+# A scheduled workflow only runs from the default branch.
+name: Listings address files refresh
+
+on:
+  schedule:
+    # The 20th of each month, 09:17 UTC. Overture has published between the 16th and the 21st;
+    # a run that finds no new release stops at step 1 and changes nothing.
+    - cron: '17 9 20 * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Overture release, for example 2026-12-16.0, or "latest"'
+        required: true
+        default: latest
+      dry_run:
+        description: 'Build and check only: upload nothing, switch nothing, delete nothing'
+        type: boolean
+        default: false
+      force:
+        description: 'Build and upload even when that release is already live'
+        type: boolean
+        default: false
+      census_year:
+        description: 'Also rebuild and upload the Census tract files for this survey year, for example 2024 (once a year; empty skips it)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: listings-addresses-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: web
+    env:
+      R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+      R2_BUCKET: isotara-addresses
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check the settings
+        run: |
+          test -n "$R2_ACCOUNT_ID" || { echo "The repository variable R2_ACCOUNT_ID is not set."; exit 1; }
+          test -n "$R2_ACCESS_KEY_ID" || { echo "The repository secret R2_ACCESS_KEY_ID is not set."; exit 1; }
+          test -n "$R2_SECRET_ACCESS_KEY" || { echo "The repository secret R2_SECRET_ACCESS_KEY is not set."; exit 1; }
+
+      # The build needs about 12 GB of working disk (4.3 GB of raw extract, up to 5.5 GB of
+      # temporary files, 1.3 GB of output). A hosted runner starts with about 14 GB free.
+      - name: Free disk space
+        working-directory: /
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install packages
+        run: npm ci --no-audit --no-fund
+
+      - name: Refresh the address files
+        env:
+          RELEASE: ${{ inputs.release || 'latest' }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: node scripts/addresses/refresh.ts --states ALL --release "$RELEASE" $DRY_RUN $FORCE
+
+      - name: Census tract files
+        if: ${{ inputs.census_year != '' && !inputs.dry_run }}
+        env:
+          CENSUS_YEAR: ${{ inputs.census_year }}
+        run: node scripts/addresses/enrich-acs.ts --year "$CENSUS_YEAR" --upload

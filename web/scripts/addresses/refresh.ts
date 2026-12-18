@@ -5,8 +5,9 @@
 //
 // 1. newest Overture release vs the release in current.json (stop when equal, unless --force)
 // 2. build it  3. check it against the live release  4. upload it  5. switch current.json
-// 6. delete every release but the newest --keep. A failed check exits with code 1 before anything
-// is uploaded. The bucket is the one of the R2_* environment variables.
+// 6. delete every release but the newest --keep (never the release that was live until this run:
+// running sites read it until their copy of the pointer expires). A failed check exits with code
+// 1 before anything is uploaded. The bucket is the one of the R2_* environment variables.
 
 import { isEntryPoint, useEnvProxy } from './common.ts'
 import { REFRESH_USAGE, parseRefreshArgs, runRefresh } from './refresh-lib.ts'

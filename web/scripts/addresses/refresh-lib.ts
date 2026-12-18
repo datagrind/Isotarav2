@@ -172,6 +172,17 @@ export function chooseDeletions(releases: readonly string[], keep: number, prote
   return sorted.filter((release) => !kept.has(release))
 }
 
+/**
+ * What a refresh deletes after it switched the pointer from `liveBefore` to `uploaded`. The
+ * release that was live until a moment ago is never deleted in the same run, whatever `keep`
+ * says: running sites keep reading it until their copy of the pointer expires. It goes in a
+ * later run, once it is neither live nor among the newest `keep`.
+ */
+export function releasesToDelete(present: readonly string[], uploaded: string, liveBefore: string | null, keep: number): string[] {
+  const protect = liveBefore === null ? [uploaded] : [uploaded, liveBefore]
+  return chooseDeletions([...new Set([...present, uploaded])], keep, protect)
+}
+
 // --- The sample -----------------------------------------------------------------------------
 
 export class RefreshCheckError extends Error {
@@ -331,7 +342,7 @@ export async function runRefresh(
   // 6. old releases
   const prefixes = (await client.list('addresses/', { delimiter: '/' })).prefixes
   const present = prefixes.map((p) => /^addresses\/v=(.+)\/$/.exec(p)?.[1]).filter((name): name is string => Boolean(name))
-  const deleted = chooseDeletions([...new Set([...present, newest])], options.keep, [newest])
+  const deleted = releasesToDelete(present, newest, live, options.keep)
   if (options.dryRun) {
     step(6, deleted.length > 0 ? `dry run: would delete ${deleted.join(', ')}` : 'dry run: no old release to delete')
   } else {

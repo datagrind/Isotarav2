@@ -15,6 +15,7 @@ import {
   checkStatesPresent,
   chooseDeletions,
   loadKeyCases,
+  releasesToDelete,
   parseRefreshArgs,
   pickFiles,
 } from '../../scripts/addresses/refresh-lib.ts'
@@ -88,6 +89,19 @@ test('retention: --keep 2 deletes all but the two newest', () => {
   assert.deepEqual(chooseDeletions(['2026-12-16.0', '2026-11-18.0'], 2), [])
   assert.deepEqual(chooseDeletions(['junk', '2026-12-16.0'], 1), [], 'names that are not releases stay')
   assert.deepEqual(chooseDeletions(['2026-11-18.0', '2026-12-16.0'], 1, ['2026-11-18.0']), [], 'the uploaded release is protected')
+})
+
+test('retention: the release that was live until this run is never deleted in the same run', () => {
+  // 2026-11-18.0 was uploaded earlier but never went live; 2026-10-21.0 is what sites still read.
+  const present = ['2026-10-21.0', '2026-11-18.0']
+  assert.deepEqual(releasesToDelete(present, '2026-12-16.0', '2026-10-21.0', 2), [])
+  assert.deepEqual(releasesToDelete(present, '2026-12-16.0', '2026-10-21.0', 1), ['2026-11-18.0'])
+  // The next run, with 2026-12-16.0 live: the old one goes.
+  assert.deepEqual(releasesToDelete([...present, '2026-12-16.0'], '2027-01-20.0', '2026-12-16.0', 2), ['2026-10-21.0', '2026-11-18.0'])
+  // No live release yet (the first upload): only the plain rule applies.
+  assert.deepEqual(releasesToDelete([], '2026-12-16.0', null, 2), [])
+  // A forced rebuild of the live release deletes nothing it still needs.
+  assert.deepEqual(releasesToDelete(['2026-11-18.0', '2026-12-16.0'], '2026-12-16.0', '2026-12-16.0', 1), ['2026-11-18.0'])
 })
 
 // --- option parsing ---
