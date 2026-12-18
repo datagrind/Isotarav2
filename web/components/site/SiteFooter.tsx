@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { Brand } from '@/components/ui/Brand'
 import { SITE_DESCRIPTION } from '@/lib/listings/config'
-import { postPath, searchPath, signInPath } from '@/lib/listings/urls'
+import { dataSourcesPath, postPath, searchPath, signInPath } from '@/lib/listings/urls'
 
 export function SiteFooter({ cityLinks }: { cityLinks?: { href: string; label: string }[] }) {
   return (
@@ -25,6 +25,9 @@ export function SiteFooter({ cityLinks }: { cityLinks?: { href: string; label: s
               <Link href={postPath}>List your home free</Link>
             </li>
             <li>
+              <Link href={dataSourcesPath}>Data sources</Link>
+            </li>
+            <li>
               <Link href={signInPath()} prefetch={false}>
                 Sign in
               </Link>
@@ -44,7 +47,7 @@ export function SiteFooter({ cityLinks }: { cityLinks?: { href: string; label: s
           </nav>
         )}
         <p className="ls-footer-note">
-          Home facts come from public records. Isotara does not use MLS data.
+          Addresses come from open address data and home facts from public records. Isotara does not use MLS data.
         </p>
       </div>
     </footer>

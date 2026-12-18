@@ -1,20 +1,22 @@
-// The home page: search, the newest listings, the live cities, popular searches and the two
+// The home page: search, the newest listings, cities with listings, popular searches and the two
 // entry points (list a home, claim a home). Static, revalidated hourly.
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CalendarDays, House, Search, ShieldCheck } from 'lucide-react'
 import { ListingGrid } from '@/components/listings/browse/ListingGrid'
-import { activeCities, cityCounts, combosWithListings, settle } from '@/components/listings/browse/data'
+import { cityCounts, combosWithListings, settle } from '@/components/listings/browse/data'
 import { pageMetadata } from '@/components/listings/browse/meta'
 import { LandingLinks } from '@/components/listings/browse/LandingLinks'
 import { JsonLd } from '@/components/site/JsonLd'
 import Neighborhood from '@/components/site/Neighborhood'
 import { Empty } from '@/components/ui/ui'
+import { browseCities } from '@/lib/listings/cities'
+import type { City } from '@/lib/listings/cities'
 import { SITE_DESCRIPTION } from '@/lib/listings/config'
 import { plural } from '@/lib/listings/format'
 import { organizationJsonLd, websiteJsonLd } from '@/lib/listings/jsonld'
 import { searchListings } from '@/lib/listings/queries'
-import type { Market, PublicListing } from '@/lib/listings/types'
+import type { PublicListing } from '@/lib/listings/types'
 import { cityPath, postPath, searchPath } from '@/lib/listings/urls'
 
 export const revalidate = 3600
@@ -25,18 +27,10 @@ export const metadata: Metadata = pageMetadata({
   path: '/',
 })
 
-/** "Citrus Heights", "A and B", "A, B and C"; null when there are too many to name. */
-function cityPhrase(cities: Market[]): string | null {
-  const names = cities.map((city) => city.city)
-  if (names.length === 0 || names.length > 3) return null
-  if (names.length === 1) return names[0]
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
-type CityInfo = { market: Market; counts: Map<string, number> }
+type CityInfo = { market: City; counts: Map<string, number> }
 
 export default async function HomePage() {
-  const cities = await settle(() => activeCities(), [] as Market[])
+  const cities = await settle(() => browseCities(24), [] as City[])
   const infos: CityInfo[] = await settle(
     async () => Promise.all(cities.map(async (market) => ({ market, counts: await cityCounts(market.state, market.city_slug) }))),
     [],
@@ -46,9 +40,6 @@ export default async function HomePage() {
     settle(() => searchListings({ kind: 'rent' }, { pageSize: 6 }), { ...empty, total: 0, page: 1, pageSize: 6 }),
     settle(() => searchListings({ kind: 'sale' }, { pageSize: 6 }), { ...empty, total: 0, page: 1, pageSize: 6 }),
   ])
-
-  const phrase = cityPhrase(cities)
-  const title = phrase ? `Find a home in ${phrase}` : 'Find your next home'
 
   const popular = infos
     .flatMap(({ market, counts }) =>
@@ -70,8 +61,8 @@ export default async function HomePage() {
             <CalendarDays size={15} aria-hidden="true" />
             Free for owners and renters
           </div>
-          <h1>{title}</h1>
-          <p>Rentals and homes for sale by owner, with a public page for every address.</p>
+          <h1>Find your next home</h1>
+          <p>Rentals and homes for sale by owner, anywhere in the US.</p>
           <form className="ls-hero-search" action="/search" method="get" role="search" aria-label="Search homes">
             <div className="ls-switch" role="radiogroup" aria-label="Rent or buy">
               <label>
@@ -150,7 +141,7 @@ export default async function HomePage() {
           </ul>
         ) : (
           <div className="card">
-            <Empty title="No cities are live yet" detail="Check back soon." />
+            <Empty title="No listings yet" detail="Be the first to list a home." />
           </div>
         )}
       </section>
@@ -181,8 +172,8 @@ export default async function HomePage() {
             <ShieldCheck size={24} aria-hidden="true" />
             <h3>Are you the owner?</h3>
             <p className="muted">
-              Every home already has a page built from public records. Find yours by its address to claim it and add
-              your own details.
+              Most US addresses already have a page, built from open address data. Find yours by its address to claim
+              it and add your own details.
             </p>
             <Link className="btn" href={`${searchPath()}?find=address#address`} prefetch={false}>
               Find your home

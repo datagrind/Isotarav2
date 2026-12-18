@@ -60,6 +60,7 @@ export function searchPath(params: SearchParams = {}): string {
 }
 
 export const postPath = '/post'
+export const dataSourcesPath = '/data-sources'
 export const accountPath = '/account'
 export const accountListingsPath = '/account/listings'
 export const newListingPath = '/account/listings/new'

@@ -9,7 +9,7 @@ import type { AddressHit } from '@/lib/listings/addresses'
 import { loadFactSlots } from '@/lib/listings/facts'
 import { breadcrumbJsonLd } from '@/lib/listings/jsonld'
 import { propertyFromHit } from '@/lib/listings/property-page'
-import { claimAtPath, cityPath, newListingAtPath, propertyPath } from '@/lib/listings/urls'
+import { claimAtPath, cityPath, dataSourcesPath, newListingAtPath, propertyPath } from '@/lib/listings/urls'
 import { FactSlots } from './FactSlots'
 
 export async function BareAddressView({ hit }: { hit: AddressHit }) {
@@ -40,7 +40,7 @@ export async function BareAddressView({ hit }: { hit: AddressHit }) {
               </div>
             ))}
           </dl>
-          <p className="muted ls-source">Address from open address data: {hit.src}.</p>
+          <p className="muted ls-source">Address from open address data: {hit.src}. <Link href={dataSourcesPath}>Data sources</Link></p>
         </div>
       </section>
       <FactSlots slots={slots} valuesOnly />

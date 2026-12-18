@@ -21,16 +21,20 @@ import {
   parseLandingSegments,
   relatedCombos,
 } from '@/lib/listings/landing'
-import { getMarketByCity, searchListings } from '@/lib/listings/queries'
-import type { LandingCombo, ListingKind, Market, PublicListing } from '@/lib/listings/types'
+import { getCity } from '@/lib/listings/cities'
+import { searchListings } from '@/lib/listings/queries'
+import type { LandingCombo, ListingKind, PublicListing } from '@/lib/listings/types'
 import { bandSlug, cityPath, landingPath, postPath, propertyPath, searchPath } from '@/lib/listings/urls'
 import { activeCities, cityCounts, settle } from './data'
 import { LandingLinks } from './LandingLinks'
 import { ListingGrid } from './ListingGrid'
 import { pageMetadata } from './meta'
 
+/** Any object with a city's name, state and slug. */
+type CityRef = { city: string; state: string; city_slug: string }
+
 type Loaded = {
-  market: Market
+  market: CityRef
   combo: LandingCombo
   count: number
   counts: Map<string, number>
@@ -43,7 +47,7 @@ const load = cache(async (kind: ListingKind, state: string, city: string, filter
   if (state !== state.toLowerCase() || city !== city.toLowerCase()) return null
   const combo = parseLandingSegments(kind, filters ? filters.split('/') : [])
   if (!combo) return null
-  const market = await getMarketByCity(state, city)
+  const market = await getCity(state, city)
   if (!market) return null
   const counts = await cityCounts(market.state, market.city_slug)
   const count = counts.get(comboKey(combo)) ?? 0
@@ -216,7 +220,7 @@ export async function LandingPage({ kind, params }: Props) {
 }
 
 /** The /search filters equal to a landing page (`beds=4` means 4 or more). */
-function searchParamsFor(combo: LandingCombo, market: Market) {
+function searchParamsFor(combo: LandingCombo, market: CityRef) {
   return {
     kind: combo.kind,
     city: market.city_slug,

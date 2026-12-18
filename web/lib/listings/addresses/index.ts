@@ -11,7 +11,9 @@ import {
   addressStoreConfigured,
   addressStoreStats,
   AddressStoreError,
+  currentPointer,
   currentRelease,
+  loadIndexFile,
   loadManifest,
   loadZipFile,
   releasePrefix,
@@ -400,5 +402,50 @@ export async function lookupZip(
       if (city && !cities.some((known) => known.slug === slug)) cities.push({ slug, name: city[0] })
     }
     return { zip: code, state: entry[0], countyFips: entry[1], county: entry[2], cities }
+  })
+}
+
+export interface AddressIndex {
+  release: string
+  builtAt: string
+  addresses: number
+  /** Source datasets with their licence tag, most addresses first, then by name. */
+  sources: { name: string; license: string; addresses: number }[]
+}
+
+/**
+ * The `index.json` of the current release (ADDRESS_FILES.md section 6): totals and the source
+ * datasets with their licences. Cached per release. null when the store is off, there is no
+ * release or the file is missing; throws AddressStoreError when the store cannot be read.
+ */
+export async function getAddressIndex(): Promise<AddressIndex | null> {
+  if (!addressStoreConfigured()) return null
+  return withLimit(async () => {
+    const release = await currentRelease()
+    if (!release) return null
+    const file = await loadIndexFile(release)
+    if (!file) return null
+    const sources: AddressIndex['sources'] = []
+    for (const [name, value] of Object.entries(file.sources ?? {})) {
+      if (!Array.isArray(value) || typeof value[0] !== 'string' || typeof value[1] !== 'number') continue
+      sources.push({ name, license: value[0], addresses: value[1] })
+    }
+    sources.sort((a, b) => b.addresses - a.addresses || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    const total = file.totals?.addresses
+    return {
+      release: typeof file.release === 'string' ? file.release : release,
+      builtAt: typeof file.built_at === 'string' ? file.built_at : '',
+      addresses: typeof total === 'number' ? total : sources.reduce((sum, source) => sum + source.addresses, 0),
+      sources,
+    }
+  })
+}
+
+/** The release and Census (ACS) year named by current.json. null when the store is off. */
+export async function getDataPointer(): Promise<{ addresses: string | null; acs: string | null } | null> {
+  if (!addressStoreConfigured()) return null
+  return withLimit(async () => {
+    const pointer = await currentPointer()
+    return pointer ? { addresses: pointer.release, acs: pointer.acs } : null
   })
 }

@@ -17,6 +17,7 @@ import type {
   Property,
   PropertyPageData,
   PropertySale,
+  PublicCity,
   PublicListing,
   PublicListingDetail,
   SearchFilters,
@@ -90,6 +91,44 @@ export async function getMarketByCity(
     .limit(1)
   if (error) fail('getMarketByCity', error)
   return ((data ?? [])[0] as Market | undefined) ?? null
+}
+
+/** The row of `public_cities` for a city that has at least one home, or null. */
+export async function getPublicCity(
+  state: string,
+  citySlug: string,
+  client?: ListingsClient,
+): Promise<PublicCity | null> {
+  const { data, error } = await anon(client)
+    .from('public_cities')
+    .select('*')
+    .eq('state', state.toUpperCase())
+    .eq('city_slug', citySlug)
+    .limit(1)
+  if (error) fail('getPublicCity', error)
+  return ((data ?? [])[0] as PublicCity | undefined) ?? null
+}
+
+/** Every row of `public_cities`, in a stable order (state, city slug). */
+export async function listPublicCities(client?: ListingsClient): Promise<PublicCity[]> {
+  const db = anon(client)
+  const out: PublicCity[] = []
+  for (let from = 0; ; from += FETCH_PAGE) {
+    const { data, error } = await db
+      .from('public_cities')
+      .select('*')
+      .order('state', { ascending: true })
+      .order('city_slug', { ascending: true })
+      .range(from, from + FETCH_PAGE - 1)
+    if (error) {
+      if (error.code === 'PGRST103') break
+      fail('listPublicCities', error)
+    }
+    const rows = (data ?? []) as PublicCity[]
+    out.push(...rows)
+    if (rows.length < FETCH_PAGE) break
+  }
+  return out
 }
 
 export async function getPropertyBySlug(

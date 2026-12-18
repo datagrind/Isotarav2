@@ -37,7 +37,14 @@ export default {
     t.check('the zero-result landing page really has no listings (database)', zero.expectedMatches === 0, `${zero.expectedMatches}`)
     const landing = locs.map(pathOf).filter((path) => /\/(rentals|homes-for-sale)/.test(path))
     t.check('landing.xml lists the root pages that have listings', landing.some((path) => path.endsWith('/rentals')) && landing.some((path) => path.endsWith('/homes-for-sale')), landing.join(', '))
-    t.check('the static pages are listed (home, /post, the city page)', ['/', '/post', '/ca/citrus-heights'].every((path) => locs.map((loc) => (pathOf(loc) === '' ? '/' : pathOf(loc))).includes(path)), locs.join(', '))
+    const listedPaths = locs.map((loc) => (pathOf(loc) === '' ? '/' : pathOf(loc)))
+    t.check('the static pages are listed (home, /post, /data-sources)', ['/', '/post', '/data-sources'].every((path) => listedPaths.includes(path)), locs.join(', '))
+    // A city page is listed only when the city has an indexable home; sample homes do not count in phase A.
+    const cityRows = await ctx.db.from('public_cities').select('state,city_slug,indexable_count,sample_indexable_count')
+    if (cityRows.error) throw new Error(cityRows.error.message)
+    const cityPaths = cityRows.data.map((row) => ({ path: `/${row.state.toLowerCase()}/${row.city_slug}`, indexable: row.indexable_count + (ctx.indexSample ? row.sample_indexable_count : 0) > 0 }))
+    const wrong = cityPaths.filter((city) => city.indexable !== listedPaths.includes(city.path)).map((city) => city.path)
+    t.check(`a city page is listed exactly when the city has an indexable home (${cityPaths.length} cities with homes)`, wrong.length === 0, wrong.join(', '))
 
     // Unknown names and out-of-range chunks
     for (const name of ['nope.xml', 'static.xml.gz', 'listings-0.xml', 'listings-99.xml', 'properties-99.xml', 'landing.txt']) {

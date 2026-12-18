@@ -1,11 +1,12 @@
 // A list of links to landing pages, with how many listings each has. Server component.
 import Link from 'next/link'
 import { landingHeading } from '@/lib/listings/landing'
-import type { LandingCombo, Market } from '@/lib/listings/types'
+import type { LandingCombo } from '@/lib/listings/types'
 import { landingPath } from '@/lib/listings/urls'
 import { plural } from '@/lib/listings/format'
 
-type CityName = Pick<Market, 'city' | 'city_slug' | 'state'>
+/** Any object with a city's name, state and slug. */
+type CityName = { city: string; city_slug: string; state: string }
 
 export function LandingLinks({
   market,

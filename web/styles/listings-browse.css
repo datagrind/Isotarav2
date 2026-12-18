@@ -316,3 +316,12 @@ body.ls-site .ls-pagination a[aria-current='page'] {
     min-height: 44px;
   }
 }
+
+/* ---------- City page: find a home by its address (no JavaScript) ---------- */
+
+.ls-find-address {
+  display: grid;
+  gap: 14px;
+  max-width: 480px;
+  padding: 18px;
+}
