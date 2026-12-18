@@ -98,4 +98,12 @@ The five files in `supabase/migrations/` are written but **not applied to any ho
 
 ## Address files in production
 
-The bucket, the two tokens and the first upload are the project owner's steps; `docs/listings/ADDRESSES.md` section 7 lists them. The monthly refresh is `.github/workflows/listings-addresses-refresh.yml` (the 20th of each month, or started by hand); it needs the repository secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` and the repository variable `R2_ACCOUNT_ID`.
+The bucket, the two tokens and the first upload are the project owner's steps; `docs/listings/ADDRESSES.md` section 7 lists them. The first upload, with the four `R2_*` variables of the write token in the environment or in `.env.local` (about 12 GB of free disk and 4.3 GB of memory):
+
+```sh
+npm run addresses:build -- --states ALL      # every state: about 6 minutes of download, then about 12 minutes
+npm run addresses:upload -- --set-current    # upload, then point current.json at the release
+npm run addresses:acs -- --upload            # Census tract files and their entry in current.json
+```
+
+The monthly refresh is `.github/workflows/listings-addresses-refresh.yml` (the 20th of each month, or started by hand); it needs the repository secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` and the repository variable `R2_ACCOUNT_ID`.

@@ -1,7 +1,9 @@
-# Isotara Listings — every US address (Phase 2 plan)
+# Isotara Listings — every US address (Phase 2: plan, and what was built)
 
-Status: **Approved by Ben on 18 December 2026, with two changes (Q2 and Q4, section 1.3). Code in
-progress.** Branch `feat/isotara-listings`, starting from commit `f0267a5`. The Explore numbers
+Status: **Approved by Ben on 18 December 2026, with two changes (Q2 and Q4, section 1.3). Built
+and checked against a local stand-in for R2 that holds the real California files (section 6).
+Not done: the upload to R2 and anything on the live database, which wait for Ben (section 1.4).**
+Branch `feat/isotara-listings`, starting from commit `f0267a5`. The Explore numbers
 were measured on 17 December 2026 against Overture release `2026-12-16.0`; section 10 says how.
 The exact file formats and build rules are in `ADDRESS_FILES.md`.
 
@@ -96,12 +98,26 @@ Ben answered these on 18 December 2026. Q2 and Q4 differ from what the plan firs
 | What | Blocks | Until then |
 |---|---|---|
 | R2: activate it, create the bucket and two tokens (section 7) | Uploading the US files; measuring real latency | Everything is built and verified against a local stand-in server holding the real California files |
-| The R2 write token, entered in the secure form when I ask for it during Code (never in chat) | The upload from this session | I list the exact command for you to run instead |
+| The first upload, with the write token (entered in the secure form if a session does it, never in chat) | Address pages, search and suggestions in production | The three commands under this table. The whole-US build ran here and equals the reference build (section 1.2), but its output is in a scratch folder that does not outlive the session, so the first command builds it again (about 6 minutes of download and 12 minutes of build) |
 | Per-operation authorization for five migration files on the live `isotara` project (four from Phase 1, one new) | Anything running against the live database | Local stack only. The live project is active and has no `listings` schema yet |
 | Where the site is hosted and in which region | Final latency; the server's environment variables | I assume a Node.js host (Node 24) near US West, because the Supabase project is in `us-west-1` |
 | `git push` and two GitHub secrets | The scheduled monthly refresh | The refresh script runs by hand |
 | Approval of custom-terms datasets, one by one, from `DATA_LICENSES.md`; and of building footprints if you choose E4 | Including those records | They are left out of every build |
 | `docs/ASM_SPEC.html` | Converting the specs to ASM | This document stays in Markdown, like the other four |
+
+The first upload, from `web/`, with `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and
+`R2_SECRET_ACCESS_KEY` (the write token) in the environment or in `web/.env.local`. It needs
+about 12 GB of free disk and 4.3 GB of memory:
+
+```sh
+npm run addresses:build -- --states ALL      # the address files of the newest release, into .data/addresses/bucket
+npm run addresses:upload -- --set-current    # upload them, then point current.json at the release
+npm run addresses:acs -- --upload            # the Census tract files, and their entry in current.json
+```
+
+`addresses:upload -- --dry-run` lists what would be sent without sending anything. The upload
+skips objects that are already there with the same size, so it can be run again after an
+interruption. After that, `npm run addresses:bench` prints the real lookup times.
 
 ## 2. What Explore found
 
@@ -350,12 +366,13 @@ A row is created only by a signed-in person submitting a form:
 |---|---|---|
 | Post a listing | `/account/listings/new` (prefilled from "List this home") | The server finds the address in the file and inserts the home with `source = 'overture'`, then the listing |
 | Claim | `/claim/at/{state}/{city}/{address-slug}` (new, for bare pages) | Same, then the claim. `/claim/{propertyId}` keeps working for homes that have a row |
+| Claim by typing the address | `/claim/new` (ZIP code, street address, unit; linked from the account page and from "Is your home not here?" under an address search) | The address is placed like a posted one, then the claim. This is the way to claim an address that has no page |
 | Publish from Isotara | `/account/isotara` | Same, from the managed rental's address |
-| Address not in the file | any of the above | The ZIP reference supplies state, county and city; the home is inserted with `source = 'user'` (D25) |
+| Address not in the file | the post form, `/claim/new`, Publish from Isotara | The ZIP reference supplies state, county and city; the home is inserted with `source = 'user'` (D25). `/claim/at/...` is a 404 for such an address, because it has no bare page to come from |
 
 Opening a page never creates a row, so a crawler cannot fill the database.
 
-How the server places a typed address (`web/lib/listings/homes.ts`, one function for all three
+How the server places a typed address (`web/lib/listings/homes.ts`, one function for all four
 actions): the ZIP gives the state and the candidate cities (the ZIP reference's cities, then the
 cities the address files use for that ZIP; a hint from a prefilled form comes first). A home that
 already has a row in one of them, under any spelling, is returned. Otherwise the address is
@@ -395,7 +412,9 @@ every such city.
   It is built from two public Census files (ZIP areas to places, ZIP areas to counties) plus the
   ZIP-to-city pairs seen in Overture. This is what makes Hawaii and New Hampshire work.
 - Search: `/search?q=7501+sunrise+blvd+95610` lists matching addresses above the listings, with
-  JavaScript off as well.
+  JavaScript off as well. Homes that have a row are listed there too, also when the address files
+  do not hold the address or have no file for the state (a claimed home in Honolulu is found by
+  `… 96815` and by `…, Honolulu, HI`).
 
 ### 4.9 Database migration (written as a file, applied only to the local stack)
 
@@ -452,71 +471,96 @@ when such a home is created. It is not in this plan's scope unless you add it.
 Every value shows its source and date. A slot with no value shows nothing; it never shows an
 estimate we did not compute.
 
-## 6. Work plan
+## 6. Work as executed
 
-### 6.1 Before the workers start (coordinator)
+### 6.1 Preparation (coordinator)
 
 - One preparation commit: the two packages in `web/package.json` and the lockfile, the npm script
   names, the word-pair table (89 pairs), the shared key test cases (81), the empty source
   allow-list, and `ADDRESS_FILES.md` (formats and rules).
-- A reference build of California with the final rules, made with the scratch pipeline, and a
-  comparison tool that reports every difference between two builds. Together they are the answer
-  key for task P1. The tool was proven first: it passes on two independent builds of the same
-  input (which are byte-identical) and reports each of four faults planted in a copy.
+- A reference build with the final rules, made with a separate scratch pipeline (Python and
+  DuckDB), and a comparison tool that reports every difference between two builds. Together they
+  were the answer key for task P1. The tool was proven first: it passes on two independent builds
+  of the same input and reports each of four faults planted in a copy.
 
 ### 6.2 Tasks
 
-Each task is one worker, one worktree, one branch off `feat/isotara-listings`. All workers are
-Sonnet. No file has two owners at the same time. Two tasks were added after approval: **P0**
-(the storage client and the local stand-in server, which both P1 and P2 need) and **L1**
-(`DATA_LICENSES.md`, Q4). The two enrichment phases share their files, so one worker (**E**)
-builds both.
+Each task was one worker in its own worktree on its own branch off `feat/isotara-listings`, with
+its own local database. All build workers were Sonnet; no Opus was used. No file had two owners
+at the same time. I read every diff, re-ran each worker's checks myself, merged one branch at a
+time and re-ran the checks after each merge.
 
-| Task | Does | Owns | Done when |
-|---|---|---|---|
-| **P0** Storage | The S3 subset of `ADDRESS_FILES.md` section 3: client with request signing, and the local stand-in server | `web/lib/listings/addresses/s3.ts`, `web/scripts/addresses/serve.ts`, `web/tests/unit/address-s3.test.ts` | The signer passes Amazon's published test cases; read, range read, write, delete and list work against the stand-in, signed and unsigned |
-| **L1** Licences | `DATA_LICENSES.md`: the actual terms of each of the 41 custom-terms datasets | `docs/listings/DATA_LICENSES.md` | Every dataset has its publisher, the page its terms are on, and a quoted line for each of attribution, commercial use, share-alike and redistribution, or "not found" |
-| **P1** Build script | Sections 4.3 and 4.4: build, upload, refresh | `web/scripts/addresses/**` except `serve.ts` | Its California output passes the comparison tool against the reference build. The US build completes within the stated time and disk. Refresh passes a dry run against the local server |
-| **P2** Reader | Section 4.5: key rule in TypeScript, footer cache, exact lookup, prefix scan, manifest and ZIP reference, text parsing, and `npm run addresses:bench` | `web/lib/listings/addresses/**` except `s3.ts` and `word-pairs.json`, `web/tests/unit/address-*.test.ts` except the P0 one, `web/tests/addresses/**` | 200 sampled real California addresses are found; each exact lookup reads one row group per county file; request counts and bytes match section 4.5; unit tests pass |
-| **P3** Database | Section 4.9 and its tests | the new migration file, `web/tests/rls/**`, `web/lib/listings/types.ts`, the seed and fixtures | Local reset applies five migrations; the rule tests pass, including: a user cannot insert a home directly, the cap still holds, the key is unique, `property_indexable` matches its truth table |
-| **B1** Flows | Sections 4.6 and 4.7: materialize, post, claim, publish, bare page, redirect, robots, sitemaps, the new claim route | `web/lib/listings/account/**`, `actions/**`, `queries.ts`, `sitemap.ts`, the property and claim routes, `components/listings/property/**`, the matching end-to-end checks, `scripts/verify/run.mjs`, the end-to-end harness | The Done-when checks of section 6.4 for bare pages, posting and claiming pass |
-| **B2** Search and cities | Sections 4.5 (interface) and 4.8: suggest endpoint, the suggestion box, search results, post form, city and landing pages for any city, home page and footer copy, and a data-sources page that credits every source (Q4) | `web/app/(site)/search/**`, a new `web/app/api/addresses/**`, `components/listings/browse/**`, `components/listings/post/**`, the city and landing routes, a new `web/lib/listings/cities.ts`, the search and layout checks | Search and suggestion checks pass, with JavaScript on and off; the legacy-pattern scan is clean for touched files |
-| **E** Enrichment E1 and E3 | Section 5 | `web/lib/listings/facts/**`, `components/listings/property/FactSlots.tsx`, `web/scripts/addresses/enrich-*.ts` | Each provider returns real values for sampled California addresses and nothing when the source has none |
-| **V1** Verify | Runs the whole of `npm run verify` on the merged branch and reviews the diff against this plan. A worker that wrote none of the code | nothing | Raw output of every step; a list of differences from the plan |
+| Task | What it delivered |
+|---|---|
+| **P0** Storage | `lib/listings/addresses/s3.ts` (the S3 subset with request signing, about 70 lines, no SDK) and the local stand-in server `scripts/addresses/serve.ts`. The signer passes Amazon's published test cases |
+| **P3** Database | Migration file 5 and its rule tests: the address key in SQL, the unique key, the insert trigger, direct inserts revoked, `property_indexable`, `sitemap_properties`, `public_cities` |
+| **L1** Licences | `DATA_LICENSES.md`: the terms of each of the 41 custom-terms datasets, each with the page they are on |
+| **P2** Reader | `lib/listings/addresses/**`: the key rule in TypeScript, footer cache, exact lookup, prefix scan, manifests and ZIP reference, text parsing, `npm run addresses:bench`, the reader tests on real files |
+| **P1** Build scripts | `scripts/addresses/**`: build, upload, refresh. Its output for the whole US equals the reference build: 2,260 address files (93,133,661 rows) and 983 JSON files compared, 0 differences |
+| **E** Enrichment | Census tract statistics (`npm run addresses:acs`, 3,222 county files) and the FEMA flood zone, both as fact providers on the property page. All 85,382 tracts × 8 figures match an independent read of the Census files |
+| **B1** Flows | `findOrCreateHome` and its callers (post, claim, publish), the bare page, the redirect to the stored spelling, the claim route for an address without a row, the robots rule, the verify runner's stand-in |
+| **B2a** Cities | City and landing pages for any city with a home, sitemaps from `public_cities`, the data-sources page, home, footer and post-page copy |
+| **B2b** Search | Address search on the search page, the two suggestion endpoints, the suggestion box, the post form that starts from the ZIP code |
+| **B3** Addresses in no file | Claiming by typing an address (`/claim/new`), for a home whose address is in no address file, and the whole-address search finding homes that have a row when the files do not hold the address |
+| **V1** Verify | A worker that wrote none of the code: the whole of `npm run verify` on the merged branch, a review of the diff against this plan, and probes against the running site |
 
-Order: P0, P3 and L1 together. Then P1 and P2 together. Then B1. Then B2 together with E. Then
-V1. I merge one branch at a time and re-run the checks after each merge. Between the merge of P3
-and the merge of B1 the end-to-end checks that post a listing do not pass, because the database
-no longer lets a signed-in user insert a home directly and the new server function arrives with
-B1; `npm run verify` is green again from B1 on. At the end I bring `SPEC.md`,
-`DATA_MODEL.md`, `ROUTE_MAP.md`, `web/README.md` and this document in line with what was built.
+Changes from the plan's task list: **P0** and **L1** were added after approval (shared storage
+code that P1 and P2 both need; the licence document of Q4). **B2** was split in two (cities and
+sitemaps; search and the post form) so both halves could run at the same time on separate files.
+The two enrichment phases share their files, so one worker built both. **B3** was added after I
+reviewed the merged work: an address that is in no address file could be created by posting but
+not by claiming, and item 1 of the brief says "posts or claims".
 
-Web interface work follows the Modern Web Guidance output collected in Explore (forms:
-`<input list>` with `<datalist>` for a long, changing option list; address autofill attributes;
-a polite live region for the result count). The legacy-pattern scan runs in Verify.
+Order: P0, P3 and L1 together. Then P1, P2 and E. Then B1. Then B2a and B2b together. Then B3.
+Then V1.
+
+What I changed myself after reviewing the workers' results:
+
+- **A typed address is looked up in every city its ZIP code can mean.** The address files often
+  file a ZIP under another city than the Census reference does (591 of California's 1,475 ZIP
+  codes). `lookupZip` now returns both lists, and a new end-to-end check
+  (`post-typed-file-city`) posts at such an address; with the fix switched off the check fails.
+- **A claim at an address with no ZIP code in the files** (11.7% of California's addresses) has
+  its own check (`claim-no-zip`): the claim form asks for the ZIP and refuses one from another
+  state.
+- **The refresh never deletes the release that was live until that run**, because running sites
+  read it until their copy of the pointer expires.
+- **The database rule tests run one file at a time.** One test pages through a view while other
+  files inserted rows, and failed in 3 of 8 parallel runs; serial, 8 of 8 pass.
+- **The check suite builds on a clean data cache.** Next.js keeps database answers between
+  builds for an hour, so a run could see rows of the database of an earlier run. The runner now
+  deletes that cache before each build.
+- **`robots.txt` keeps crawlers off `/api`**, where the two suggestion routes live.
+- The city page no longer says "Every address in … has a page" for a city that is not in the
+  address files.
+- Four findings of the legacy-pattern scan (an array copied before sorting): one in the reader,
+  three in the build scripts. After the change California was built again and compared with the
+  reference build: 0 differences.
 
 ### 6.3 Budget
 
-4 of the 20 worker spawns are used (three Explore workers, one benchmark). Planned: P0, P3, L1,
-P1, P2, B1, B2, E and V1, so 9, leaving 7 for re-briefs. All Sonnet. I stop and report at the cap
-or before any Opus.
+15 of the 20 worker spawns were used: three Explore workers and one benchmark before the plan
+(three Haiku, one Sonnet), then P0, P3, L1, P2, P1, E, B1, B2a, B2b, B3 and V1 (all Sonnet). No
+Opus. No task needed a second worker.
 
 ### 6.4 How it is verified
 
-`npm run verify` gains an `addresses` step that starts the local stand-in server on the
-California files and runs the reader tests against it. If the files are missing it stops and
-prints the one command that builds them. New end-to-end checks:
+`npm run verify` has 12 steps. The new `addresses` step runs the reader tests on the real
+California files. For the build, app and end-to-end steps the runner serves those files itself
+through the local stand-in. If the files are missing, the step stops and prints the two commands
+that build them.
 
 | Your Done-when line | Check |
 |---|---|
-| Search finds sampled real addresses, reads one partition, meets the Plan's latency | Reader tests: 200 addresses sampled from the local files at run time; one row group per file; request and byte counts; time under the added R2 delay within the figures of section 4.5 |
-| Bare page: server-rendered, noindex, in no sitemap, no row | Fetch a real San Diego address page without JavaScript: address in the HTML, `noindex`, absent from every sitemap file, row count unchanged. (Los Angeles County is a custom-terms source and is left out, Q4.) |
-| Post or claim outside 95610: one row, indexable, in the sitemap | Post at a real address in another county: exactly one new row, the robots tag gone, the URL in the sitemap. Claim a second one: one new row, still `noindex` and out of the sitemap while the claim is pending; after the claim is verified (the local auto-verify switch) the robots tag is gone and the URL is in the sitemap |
-| Posting at an address missing from Overture creates it | Post at an invented house number on a real street, and at a Honolulu address; one row each with `source = 'user'` |
-| Full-US build and upload | Run in Code if the bucket and token exist; otherwise the command is in the closing report |
+| Search finds sampled real addresses, reads one partition, meets the Plan's latency | Reader tests (`addresses` step): 200 addresses sampled from the local files at run time; one row group per file; request and byte counts. End to end: `suggest` and `search` (section 4.5). Timings: `npm run addresses:bench`, section 4.5 |
+| Bare page: server-rendered, noindex, in no sitemap, no row | `bare-page`: a real San Diego County address fetched without JavaScript: address in the HTML, `noindex`, absent from every sitemap file, row count unchanged. `address-redirect`: a long spelling redirects to the stored one. `address-unknown`: an address in neither place is a 404 |
+| Post or claim outside 95610: one row, indexable, in the sitemap | `post-anywhere`: post at a real address in another county: exactly one new row, the robots tag gone, the URL in the sitemap. `claim-anywhere`: one new row, still `noindex` and out of the sitemap while the claim is pending. `claim-anywhere-verified` (phase B): after verification the robots tag is gone and the URL is in the sitemap. `post-typed-file-city` and `claim-no-zip`: see 6.2 |
+| Posting or claiming at an address missing from Overture creates it | `address-not-in-files`: posting at an invented house number on a real street, and at a Honolulu address; one row each with `source = 'user'`. `claim-not-in-files`: claiming a Honolulu address by typing it at `/claim/new`: one row with `source = 'user'`, a pending claim, the page `noindex` and in no sitemap, found by a whole-address search; an address of the files typed there becomes the `overture` home; an unknown ZIP code or a missing house number creates nothing |
+| City pages for any city | `cities`: the city and landing pages of a city outside the featured list, and the sitemaps |
+| Full-US build and upload | The build ran in Code (section 1.2). The upload waits for the bucket and the write token: section 1.4 |
 
-The existing checks that assume one market (for example "a ZIP outside the markets is refused")
-are rewritten to the new behaviour, not deleted.
+The Phase 1 checks that assumed one market (for example "a ZIP outside the markets is refused")
+were rewritten to the new behaviour, not deleted.
 
 ## 7. R2 setup steps for you
 
