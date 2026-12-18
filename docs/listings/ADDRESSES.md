@@ -40,36 +40,43 @@ The plan as first written included every source. With the custom-terms datasets 
 |---|---|---|
 | Overture address records | 13,685,098 | 126,202,542 |
 | Records left out as custom-terms sources (Q4) | 2,803,710 | 18,192,135 |
-| Street addresses in the files (one row per street address; units and duplicates merged) | 8,886,608 | measured by the US build in Code; about 92 million expected |
-| County files | 58 | measured by the US build |
-| **Total Parquet size** | **124.7 MB** | **about 1.3 GB expected** (1.52 GB with every source) |
-| Largest single file | 12.1 MB (San Diego County) | measured by the US build |
-| City and ZIP lookup file of the state (JSON) | 139 KB | about 2.5 MB in all |
-| ZIP reference, every US ZIP area (899 JSON files) | 2.6 MB in all | the same files |
+| Street addresses in the files (one row per street address; units and duplicates merged) | 8,886,608 | 93,133,661 |
+| County files | 58 | 2,260 |
+| **Total Parquet size** | **124.7 MB** | **1.32 GB** (1,322,844,986 bytes; 1.52 GB with every source) |
+| Largest single file | 12.1 MB (San Diego County) | 20.7 MB (Harris County, Texas) |
+| City and ZIP lookup file of the state (JSON) | 139 KB | 2.3 MB in all (56 files) |
+| ZIP reference, every US ZIP area (JSON) | 2.6 MB (899 files) | 2.9 MB (925 files) |
+| Everything in the bucket for one release | 127 MB | 1.33 GB (1,328,046,072 bytes) |
 
-California is measured from the reference build of 18 December 2026. With every source included
-it was 11,343,874 addresses and 157.7 MB; Los Angeles County (2,689,651 records) and Santa Cruz
-County (114,059) are the two custom-terms sources there, and their files now hold 211 and 10
-addresses from other sources.
+Both columns are measured: the build script in the repository built California and the whole
+country on 18 December 2026, and each build was compared row by row with an independent reference
+build (0 differences). 44 of the 56 states and territories have addresses; American Samoa,
+Colorado, Guam, Hawaii, Massachusetts, Michigan, the Northern Mariana Islands, Mississippi, New
+Hampshire, Nevada, Oregon and Puerto Rico have none (section 10.2). With every source included
+California was 11,343,874 addresses and 157.7 MB; Los Angeles County (2,689,651 records) and
+Santa Cruz County (114,059) are the two custom-terms sources there, and their files now hold 211
+and 10 addresses from other sources.
 
-R2 free tier: 10 GB of storage, 1 million writes and 10 million reads a month. The address files
-use about 13% of the storage allowance; two releases side by side during a refresh use
-about 26%.
+R2 free tier: 10 GB of storage, 1 million writes and 10 million reads a month. One release uses
+13% of the storage allowance; two releases side by side during a refresh use 27%. The Census
+tract files (section 5) add 5 MB.
 
-Expected lookup time (section 4.5 has the full table):
+Lookup time, measured with the reader that is now in the repository (section 4.5 has the full
+table):
 
-| Operation | R2 requests | Expected time |
+| Operation | R2 requests | Time |
 |---|---|---|
-| Find one address, server already warm | 1 (1.2 on average in the test) | about 260 ms |
-| Find one address, first touch of that county on a fresh server | 3 on average | about 0.75 s |
-| One autocomplete keystroke (house number plus the start of the street) | 1.2 on average | about 260 ms |
-| Processing time inside the server, per lookup, excluding the network | n/a | 7 to 8 ms (17 ms at the 95th percentile) |
+| Find one address, server already warm | 1.0 on average | 257 ms (264 ms at the 95th percentile) |
+| Find one address, first touch of that county file | 2.2 on average | 507 ms (760 ms at the 95th percentile) |
+| The very first lookup of a new server process | 4 | about 1.0 s |
+| One autocomplete keystroke (house number plus the start of the street) | 1.0 on average | 257 ms |
+| Processing time inside the server, per lookup, excluding the network | n/a | 7 to 8 ms |
 
 These times use a network delay I measured against someone else's public R2 bucket from a
 container that I believe runs on the US East coast (230 ms per request plus 0.25 ms per KB).
 Your bucket and your server will sit closer together than that, so I expect lower numbers, but I
-cannot measure them until the bucket exists. Code includes `npm run addresses:bench`, which
-prints the real figures against your bucket.
+cannot measure them until the bucket exists. `npm run addresses:bench` prints the real figures
+against your bucket.
 
 ### 1.3 Decisions
 
@@ -219,13 +226,16 @@ It runs one state at a time, from extract to files, so memory and working disk a
 largest state. Running the whole country in one pass needed more temporary disk than this
 container allows.
 
-Measured in this session's container (4 CPUs, 15 GB of memory) for the whole country: extract
-6 minutes, locate 4 minutes, name 3 minutes, merge and write 24 minutes (on two low-priority
-threads while the benchmark was running), 37 minutes in all. Peak memory 6 GB, working disk
-about 15 GB.
+Measured in this session's container (4 CPUs, 15 GB of memory) with the script as committed: the
+extract of the whole country takes about 6 minutes and leaves 4.3 GB of raw files; turning them
+into the address files takes 11 to 13 minutes (663 s and 750 s in two runs). Peak memory 4.3 GB,
+temporary files up to 5.4 GB, output 1.33 GB: about 12 GB of working disk in all. California
+alone: 75 s and 4.3 GB of memory, or 99 s and 3.3 GB with `--memory 3GB --threads 2`.
 
-Two more commands: `npm run addresses:serve` (a local HTTP server with range support that stands
-in for R2 in development and in `npm run verify`) and `npm run addresses:upload`.
+The other commands: `npm run addresses:serve` (a local HTTP server with range support that stands
+in for R2 in development and in `npm run verify`), `npm run addresses:upload` (sends a built
+release to the bucket; skips files that are already there with the same size; `--set-current`
+switches the pointer) and `npm run addresses:acs` (the Census tract files of section 5).
 
 ### 4.4 Monthly refresh
 
@@ -236,18 +246,22 @@ in for R2 in development and in `npm run verify`) and `npm run addresses:upload`
 3. Check it: every state that had addresses still has them; no state lost more than 5% of its
    addresses; 200 sampled addresses from the live release are still found; the key test cases
    pass.
-4. Upload under `addresses/v={release}/`. About 3,500 writes (2,542 address files plus the
-   lookup files), against 1 million free.
+4. Upload under `addresses/v={release}/`. 3,242 writes (2,260 address files plus the lookup
+   files), against 1 million free.
 5. Overwrite `current.json`. The site picks the new release up within 10 minutes.
-6. Delete every release except the new one and the one before it.
+6. Delete every release except the two newest. The release that was live until this run is never
+   deleted in the same run, because running sites read it until their copy of the pointer
+   expires.
 
 If any step fails the script stops before step 5 and the site keeps reading the old release.
 Pages that already have a database row do not depend on the files: the row holds its own copy of
 the address.
 
 Where it runs (Q5): a GitHub Actions workflow on the 20th of each month (Overture has published
-between the 16th and the 21st), or by hand. It needs about 60 minutes and
-15 GB of disk. Uploading uses R2's S3 interface with the write token.
+between the 16th and the 21st), or by hand. It needs about 20 minutes of build time plus the
+upload, and 12 GB of working disk; the workflow frees disk on the runner first. Uploading uses
+R2's S3 interface with the write token. The workflow can also rebuild the Census tract files
+(once a year, when the Census Bureau publishes a new survey year).
 
 ### 4.5 Lookup and autocomplete
 
@@ -530,7 +544,7 @@ coordinate lookup for hand-added homes (E0).
 | Overture changes its schema | The monthly build fails | The refresh stops before the switch; the site keeps the old release |
 | A source's licence terms | A source has to be dropped or may be added | Custom-terms datasets are out unless listed in `sources-allowed.json`; `src` is kept per row |
 | Wrong city for an address | The page sits under an unexpected city URL | A known limit of the source. Once a home has a row, its city no longer changes with later releases |
-| The refresh does not fit a standard GitHub runner (14 GB of disk; this run used about 15 GB) | The scheduled run fails | P1 stages one state at a time and measures the disk it needs; if it still does not fit, the refresh runs by hand |
+| The refresh does not fit a standard GitHub runner (about 14 GB of free disk and 7 GB of memory on a private repository; the build needs about 12 GB and 4.3 GB) | The scheduled run fails | The workflow frees disk first; the build runs one state at a time and takes `--memory` and `--threads`; if it still does not fit, the refresh runs by hand |
 | Read operations exceed the free 10 million | $0.36 per further million | Hourly page cache, per-visitor limit on suggestions, a notification |
 
 ## 10. How the numbers were measured
@@ -539,13 +553,13 @@ coordinate lookup for hand-added homes (E0).
 
 - Data: Overture release `2026-12-16.0`, read from its public bucket over HTTPS with DuckDB
   2.0.1, in this session's cloud container (4 CPUs, 15 GB of memory).
-- Sizes: the pipeline of section 4.3 was run for every state and the sizes are the bytes of the
-  files it wrote. The all-US run used row groups of 20,000 rows and wrote 1,505,232,302 bytes.
-  California was then written again with 5,000-row groups (157,669,783 bytes against
-  156,166,482, 1% more), and the US figure in section 1.2 is the measured total scaled by that
-  1%. The run also wrote 275 tiny files (0.5 MB together) for points that fall just across a
-  state line; the final rule assigns those addresses to a county of their own state, so they are
-  not counted.
+- Sizes in Explore (the "every source" figures): the scratch pipeline was run for every state.
+  The all-US run used row groups of 20,000 rows and wrote 1,505,232,302 bytes; California was
+  then written again with 5,000-row groups (157,669,783 bytes against 156,166,482, 1% more).
+- Sizes in Code (sections 1.2 and 10.2): the bytes of the files that `npm run addresses:build --
+  --states ALL` wrote, with the custom-terms datasets left out. I ran the committed script twice
+  (once by the worker, once by me) and compared each output with an independent reference build
+  row by row: 2,260 files, 93,133,661 rows, 983 lookup files, 0 differences.
 - Latency: a local server with HTTP range support served the California files and delayed every
   response by 230 ms plus 0.25 ms per KB. That delay comes from repeated range reads against a public
   file hosted on R2 (64 KB: median 248 ms, slowest 369 ms; 512 KB: median 358 ms, slowest
@@ -558,72 +572,76 @@ coordinate lookup for hand-added homes (E0).
 - Live Supabase project: metadata only (project list, table list, migration list). No row data
   was read and nothing was written.
 - Not measured: latency against your own bucket, or through R2's S3 interface; the building
-  match of phase E4; the build's run time on a GitHub runner; the upload.
+  match of phase E4; the build's run time on a GitHub runner; the upload to R2 (the upload
+  script is tested against the local stand-in only).
 
 ### 10.2 Coverage by state
 
-Sorted from thinnest to fullest. "Usable records" are Overture records that have a house number,
-a street and a place. "Addresses per 100 housing units" compares the street addresses in the
-files with the Census count of housing units (2020–2024). It is a rough gauge only: an apartment
-building is one address and many housing units, and shops and offices are addresses too, so a
-well-covered state lands between about 70 and 115. Sizes are from the all-US run (20,000-row
-groups), 1% below the final setting.
+Sorted from thinnest to fullest. "Every source" is what Explore measured with the custom-terms
+datasets included; "in the files" is the build of 18 December 2026, which leaves them out (Q4).
+"Per 100 housing units" compares the street addresses in the files with the Census count of
+housing units (2020–2024). It is a rough gauge only: an apartment building is one address and
+many housing units, and shops and offices are addresses too, so a well-covered state lands
+between about 70 and 115. Colorado, Massachusetts, Michigan, Mississippi, Nevada and Oregon are
+empty because all of their records come from custom-terms datasets; Hawaii and New Hampshire have
+no records in Overture at all. American Samoa, Guam, the Northern Mariana Islands and Puerto Rico
+(not in the table) have none either.
 
-| State | Usable records | Street addresses | Housing units (Census) | Addresses per 100 housing units | Parquet size |
+| State | Street addresses, every source | Street addresses in the files | Housing units (Census) | In the files per 100 housing units | Parquet size |
 |---|---|---|---|---|---|
+| CO | 1,966,253 | 0 | 2,589,053 | 0 | 0.0 MB |
 | HI | 0 | 0 | 567,896 | 0 | 0.0 MB |
+| MA | 2,336,067 | 0 | 3,030,406 | 0 | 0.0 MB |
+| MI | 852,554 | 0 | 4,622,236 | 0 | 0.0 MB |
+| MS | 1,044,984 | 0 | 1,341,114 | 0 | 0.0 MB |
 | NH | 0 | 0 | 648,472 | 0 | 0.0 MB |
-| NV | 28,401 | 23,743 | 1,326,471 | 2 | 0.3 MB |
-| SC | 212,291 | 184,101 | 2,443,039 | 8 | 2.7 MB |
-| GA | 651,226 | 459,862 | 4,541,835 | 10 | 6.4 MB |
-| PA | 1,162,791 | 1,066,674 | 5,806,452 | 18 | 15.0 MB |
-| MI | 859,071 | 852,554 | 4,622,236 | 18 | 11.7 MB |
-| SD | 85,942 | 81,424 | 408,584 | 20 | 1.1 MB |
-| LA | 539,229 | 464,873 | 2,108,902 | 22 | 6.4 MB |
-| ID | 363,961 | 304,267 | 795,014 | 38 | 4.5 MB |
-| DC | 429,638 | 142,734 | 361,014 | 40 | 1.8 MB |
-| MO | 1,692,775 | 1,483,643 | 2,825,287 | 53 | 21.3 MB |
-| NY | 6,471,386 | 5,388,365 | 8,585,241 | 63 | 74.2 MB |
-| KS | 1,013,293 | 917,524 | 1,293,635 | 71 | 12.9 MB |
-| WY | 233,314 | 200,630 | 277,141 | 72 | 3.0 MB |
-| CT | 1,188,645 | 1,146,052 | 1,541,822 | 74 | 15.9 MB |
-| OK | 1,483,048 | 1,330,559 | 1,775,127 | 75 | 18.9 MB |
-| CO | 2,560,818 | 1,966,253 | 2,589,053 | 76 | 27.5 MB |
-| WI | 2,395,148 | 2,134,814 | 2,778,572 | 77 | 30.8 MB |
-| MA | 3,654,397 | 2,336,067 | 3,030,406 | 77 | 31.5 MB |
-| CA | 13,609,553 | 11,343,874 | 14,644,735 | 77 | 156.2 MB |
-| MS | 1,151,644 | 1,044,984 | 1,341,114 | 78 | 15.8 MB |
-| RI | 391,441 | 379,177 | 485,932 | 78 | 5.7 MB |
-| NJ | 3,753,595 | 3,002,641 | 3,791,354 | 79 | 38.7 MB |
-| WA | 3,036,472 | 2,699,970 | 3,306,620 | 82 | 37.8 MB |
-| MN | 2,264,465 | 2,078,585 | 2,545,030 | 82 | 28.9 MB |
-| IL | 4,859,573 | 4,461,584 | 5,457,452 | 82 | 60.0 MB |
-| AK | 325,112 | 268,566 | 328,491 | 82 | 4.1 MB |
-| MD | 2,608,907 | 2,177,068 | 2,560,784 | 85 | 28.1 MB |
-| OR | 1,941,920 | 1,608,662 | 1,857,992 | 87 | 23.5 MB |
-| AZ | 3,708,937 | 2,805,872 | 3,192,839 | 88 | 38.1 MB |
-| ME | 772,677 | 675,913 | 751,876 | 90 | 10.0 MB |
-| TX | 12,089,871 | 11,328,666 | 12,128,515 | 93 | 157.1 MB |
-| UT | 1,477,180 | 1,152,334 | 1,223,468 | 94 | 16.5 MB |
-| FL | 12,235,367 | 9,664,390 | 10,256,470 | 94 | 129.6 MB |
-| ND | 432,693 | 355,941 | 377,281 | 94 | 5.0 MB |
-| OH | 5,543,850 | 5,012,400 | 5,292,391 | 95 | 71.1 MB |
-| NE | 862,224 | 824,205 | 863,444 | 95 | 11.4 MB |
-| VA | 3,867,508 | 3,535,298 | 3,684,756 | 96 | 49.3 MB |
-| VT | 333,610 | 332,318 | 339,042 | 98 | 5.2 MB |
-| IA | 1,585,872 | 1,423,737 | 1,437,699 | 99 | 19.7 MB |
-| IN | 3,211,249 | 2,976,720 | 2,976,568 | 100 | 43.1 MB |
-| KY | 2,446,674 | 2,081,498 | 2,023,116 | 103 | 30.5 MB |
-| MT | 644,088 | 560,334 | 528,419 | 106 | 8.5 MB |
-| NC | 6,098,274 | 5,231,333 | 4,895,668 | 107 | 77.2 MB |
-| TN | 3,928,492 | 3,373,345 | 3,143,670 | 107 | 49.1 MB |
-| NM | 1,042,177 | 1,027,764 | 956,964 | 107 | 14.4 MB |
-| DE | 562,288 | 501,172 | 464,203 | 108 | 6.8 MB |
-| AR | 1,775,951 | 1,554,628 | 1,394,673 | 111 | 23.1 MB |
-| WV | 1,020,080 | 971,531 | 861,325 | 113 | 15.1 MB |
-| AL | 2,937,521 | 2,702,999 | 2,337,265 | 116 | 39.7 MB |
+| NV | 23,743 | 0 | 1,326,471 | 0 | 0.0 MB |
+| OR | 1,608,662 | 0 | 1,857,992 | 0 | 0.0 MB |
+| MN | 2,078,585 | 50,669 | 2,545,030 | 2 | 0.8 MB |
+| SC | 184,101 | 184,101 | 2,443,039 | 8 | 2.8 MB |
+| GA | 459,862 | 459,862 | 4,541,835 | 10 | 6.5 MB |
+| PA | 1,066,674 | 1,066,647 | 5,806,452 | 18 | 14.8 MB |
+| SD | 81,424 | 81,424 | 408,584 | 20 | 1.1 MB |
+| LA | 464,873 | 464,873 | 2,108,902 | 22 | 6.7 MB |
+| ID | 304,267 | 304,262 | 795,014 | 38 | 4.6 MB |
+| DC | 142,734 | 142,733 | 361,014 | 40 | 1.9 MB |
+| NY | 5,388,365 | 4,440,954 | 8,585,241 | 52 | 63.8 MB |
+| MO | 1,483,643 | 1,483,637 | 2,825,287 | 53 | 21.7 MB |
+| CA | 11,343,874 | 8,886,608 | 14,644,735 | 61 | 124.7 MB |
+| KS | 917,524 | 917,520 | 1,293,635 | 71 | 13.0 MB |
+| WY | 200,630 | 200,601 | 277,141 | 72 | 3.0 MB |
+| CT | 1,146,052 | 1,146,052 | 1,541,822 | 74 | 16.3 MB |
+| OK | 1,330,559 | 1,330,553 | 1,775,127 | 75 | 19.0 MB |
+| WI | 2,134,814 | 2,134,814 | 2,778,572 | 77 | 30.7 MB |
+| RI | 379,177 | 379,169 | 485,932 | 78 | 6.3 MB |
+| NJ | 3,002,641 | 3,002,596 | 3,791,354 | 79 | 39.3 MB |
+| WA | 2,699,970 | 2,699,961 | 3,306,620 | 82 | 37.9 MB |
+| IL | 4,461,584 | 4,461,563 | 5,457,452 | 82 | 60.0 MB |
+| AK | 268,566 | 268,563 | 328,491 | 82 | 4.1 MB |
+| FL | 9,664,390 | 8,419,000 | 10,256,470 | 82 | 115.0 MB |
+| MD | 2,177,068 | 2,177,060 | 2,560,784 | 85 | 28.2 MB |
+| AZ | 2,805,872 | 2,805,861 | 3,192,839 | 88 | 38.3 MB |
+| ME | 675,913 | 675,912 | 751,876 | 90 | 10.2 MB |
+| TX | 11,328,666 | 11,328,565 | 12,128,515 | 93 | 160.0 MB |
+| UT | 1,152,334 | 1,152,326 | 1,223,468 | 94 | 16.4 MB |
+| ND | 355,941 | 355,941 | 377,281 | 94 | 5.0 MB |
+| OH | 5,012,400 | 5,012,388 | 5,292,391 | 95 | 72.1 MB |
+| NE | 824,205 | 824,199 | 863,444 | 95 | 11.4 MB |
+| VA | 3,535,298 | 3,535,297 | 3,684,756 | 96 | 49.8 MB |
+| VT | 332,318 | 332,318 | 339,042 | 98 | 5.1 MB |
+| IA | 1,423,737 | 1,423,734 | 1,437,699 | 99 | 19.8 MB |
+| IN | 2,976,720 | 2,976,716 | 2,976,568 | 100 | 43.7 MB |
+| KY | 2,081,498 | 2,081,462 | 2,023,116 | 103 | 31.1 MB |
+| MT | 560,334 | 560,313 | 528,419 | 106 | 8.6 MB |
+| NC | 5,231,333 | 5,231,305 | 4,895,668 | 107 | 78.8 MB |
+| TN | 3,373,345 | 3,373,269 | 3,143,670 | 107 | 49.7 MB |
+| NM | 1,027,764 | 1,027,709 | 956,964 | 107 | 14.6 MB |
+| DE | 501,172 | 501,172 | 464,203 | 108 | 7.1 MB |
+| AR | 1,554,628 | 1,554,614 | 1,394,673 | 111 | 23.5 MB |
+| WV | 971,531 | 971,521 | 861,325 | 113 | 15.3 MB |
+| AL | 2,702,999 | 2,702,954 | 2,337,265 | 116 | 39.9 MB |
 | VI | 2,863 | 2,863 | n/a | n/a | 0.0 MB |
-| **US** | 125,547,502 | 107,644,511 | 143,775,355 | 75 | 1,505.2 MB |
+| **US** | 107,644,511 | 93,133,661 | 143,775,355 | 65 | 1,322.8 MB |
 
 ### 10.3 Sources that carry custom terms or need credit
 

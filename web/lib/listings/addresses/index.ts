@@ -107,7 +107,7 @@ function toHit(row: FileRow, state: string, manifest: Manifest, fips: string): A
 function countiesOf(manifest: Manifest, citySlug: string): [string, number][] {
   const city = own(manifest.cities, citySlug)
   if (!city) return []
-  return [...city[1]].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  return city[1].toSorted((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 }
 
 /** Resolves with the first non-null answer; null when all are null; rejects when none hit and one failed. */
@@ -377,7 +377,12 @@ export async function getCityInfo(
   })
 }
 
-/** The ZIP reference (ADDRESS_FILES.md section 8): state, county and cities of a ZIP. null when unknown. */
+/**
+ * The ZIP reference (ADDRESS_FILES.md section 8): state, county and cities of a ZIP. null when
+ * unknown. `cities` holds the reference's cities first, then the cities the address files use for
+ * that ZIP (the files often name a neighbourhood or a neighbouring city where the reference names
+ * the main one), so a caller that tries every city finds the same addresses a ZIP search does.
+ */
 export async function lookupZip(
   zip: string,
 ): Promise<{ zip: string; state: string; countyFips: string; county: string; cities: { slug: string; name: string }[] } | null> {
@@ -388,12 +393,12 @@ export async function lookupZip(
     if (!release) return null
     const entry = await zipEntry(release, code)
     if (!entry) return null
-    return {
-      zip: code,
-      state: entry[0],
-      countyFips: entry[1],
-      county: entry[2],
-      cities: entry[3].map(([slug, name]) => ({ slug, name })),
+    const cities = entry[3].map(([slug, name]) => ({ slug, name }))
+    const manifest = await loadManifest(release, entry[0])
+    for (const slug of own(manifest?.zips, code)?.[0] ?? []) {
+      const city = own(manifest?.cities, slug)
+      if (city && !cities.some((known) => known.slug === slug)) cities.push({ slug, name: city[0] })
     }
+    return { zip: code, state: entry[0], countyFips: entry[1], county: entry[2], cities }
   })
 }

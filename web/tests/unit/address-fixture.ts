@@ -180,6 +180,8 @@ export async function buildFixture(): Promise<Fixture> {
     zips: {
       '98011': [['bothell'], KING],
       '98012': [['bothell', 'mill-creek'], KING],
+      // The reference knows 98021 as Bothell only; the files also use Mill Creek for it.
+      '98021': [['mill-creek', 'bothell'], KING],
       '98402': [['tacoma'], PIERCE],
     },
   }
@@ -190,6 +192,7 @@ export async function buildFixture(): Promise<Fixture> {
   await writeJson(join(base, 'zips', 'zip3=980.json'), {
     '98011': ['WA', KING, 'King County', [['bothell', 'Bothell']]],
     '98012': ['WA', KING, 'King County', [['bothell', 'Bothell'], ['mill-creek', 'Mill Creek']]],
+    '98021': ['WA', KING, 'King County', [['bothell', 'Bothell']]],
     '98402': ['WA', PIERCE, 'Pierce County', [['tacoma', 'Tacoma']]],
   })
   await writeJson(join(base, 'zips', 'zip3=970.json'), {

@@ -399,6 +399,15 @@ describe('getCityInfo and lookupZip', () => {
     assert.equal((await lookupZip('97001'))?.state, 'OR')
   })
 
+  test('lookupZip: the cities the files use for the ZIP follow the cities of the reference', async () => {
+    assert.deepEqual((await lookupZip('98021'))?.cities, [
+      { slug: 'bothell', name: 'Bothell' },
+      { slug: 'mill-creek', name: 'Mill Creek' },
+    ])
+    // A state without address files (no cities in its manifest): the reference alone.
+    assert.deepEqual((await lookupZip('97001'))?.cities, [{ slug: 'portland', name: 'Portland' }])
+  })
+
   test('lookupZip: unknown and malformed ZIPs give null', async () => {
     assert.equal(await lookupZip('98999'), null)
     assert.equal(await lookupZip('55555'), null, 'no file for the area')

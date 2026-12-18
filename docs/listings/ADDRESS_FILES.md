@@ -252,6 +252,11 @@ addressStoreConfigured(): boolean
 ```
 
 - State arguments are accepted in either case. A missing manifest means the state has no files.
+- `lookupZip(...).cities`: the cities of the ZIP reference first, then the cities the state
+  manifest lists for that ZIP (up to four) that the reference does not have. The address files
+  often name a neighbourhood or a neighbouring city where the reference names the main one (591
+  of California's 1,475 ZIP codes), so a caller that tries each city in turn finds the same
+  addresses a ZIP search does.
 - When the store is off, the lookups return `null` or an empty list. When it is on and cannot be
   reached, they throw `AddressStoreError`; the caller decides what the visitor sees.
 - `current.json` is re-read every 10 minutes; while a re-read fails the last good value is used.

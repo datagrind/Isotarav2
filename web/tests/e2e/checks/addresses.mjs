@@ -4,12 +4,15 @@
 // the reader; nothing is hard-coded except the made-up pieces (an invented house number, the ZIPs).
 import { randomId } from '../harness.mjs'
 import { canonicalLinks, jsonLdScripts, metaValues, visibleText } from '../lib/html.mjs'
-import { barePath, findAddress, otherSpelling, pickAddress, requireStore, sampleRows, sitemapPaths } from '../lib/addresses.mjs'
+import { barePath, findAddress, otherSpelling, pickAddress, referenceCities, requireStore, sampleRows, sitemapPaths, zipsFor } from '../lib/addresses.mjs'
 import { lookupZip } from '../../../lib/listings/addresses/index.ts'
 
 const SEED = randomId(6)
 const SAN_DIEGO = '06073'
-const COUNTIES = { post: '06001', claim: '06085', absent: '06059', verified: '06013' }
+// Alameda County (06001): nearly every record of its dataset comes without a ZIP code.
+const COUNTIES = { post: '06001', claim: '06085', absent: '06059', verified: '06013', noZip: '06001' }
+// Counties where the address files often name another city than the ZIP reference does.
+const FILE_CITY_COUNTIES = ['06071', '06059', '06111', '06065', '06037']
 
 async function countProperties(ctx) {
   const { count, error } = await ctx.db.from('properties').select('id', { count: 'exact', head: true })
@@ -189,6 +192,111 @@ const claim = {
   },
 }
 
+const postTyped = {
+  name: 'post-typed-file-city',
+  phase: 'A',
+  proves: 'an address typed into the plain post form, with a ZIP whose reference names another city than the address file does, still becomes the one overture home of the file address (not a second, hand-typed home under the reference city)',
+  async run(ctx, t) {
+    requireStore()
+    let hit
+    for (const fips of FILE_CITY_COUNTIES) {
+      for (const row of await sampleRows(fips, { n: 4000, seed: SEED })) {
+        const reference = referenceCities(row.zip)
+        if (reference.length === 0 || reference.includes(row.citySlug)) continue
+        const found = await findAddress('CA', row.citySlug, row.addressSlug)
+        if (!found || found.addressSlug !== row.addressSlug || found.zip !== row.zip) continue
+        // The same address must not also exist in a city of the reference: the check is about the file city.
+        const twins = await Promise.all(reference.map((city) => findAddress('CA', city, row.addressSlug)))
+        if (twins.some((twin) => twin !== null)) continue
+        const info = await lookupZip(row.zip)
+        if (!info?.cities.some((city) => city.slug === row.citySlug)) continue
+        const existing = await ctx.db.from('properties').select('id').eq('state', 'CA').eq('address_key', found.key).limit(1)
+        if (existing.error || existing.data.length > 0) continue
+        hit = found
+        break
+      }
+      if (hit) break
+    }
+    if (!hit) throw new Error('no sampled address sits in a city that its ZIP reference does not list')
+    const reference = referenceCities(hit.zip)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state} ${hit.zip} (county ${hit.countyFips}); the ZIP reference lists ${reference.join(', ')}`)
+
+    const user = await ctx.newUser('post-typed')
+    const { page, problems } = await ctx.launch()
+    const before = await countProperties(ctx)
+    await ctx.signIn(page, user.email, user.password, '/account/listings/new')
+    await page.waitForURL(`${ctx.base}/account/listings/new`)
+    await page.getByLabel('ZIP code').fill(hit.zip)
+    await page.getByLabel('Street address').fill(hit.addressLine)
+    await fillAndPost(page, { title: `Typed address ${randomId(5)}` })
+    await page.waitForURL(/edit\?created=1/)
+    t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+    const rows = await ctx.db.from('properties').select('*').eq('created_by', user.id)
+    const row = rows.data?.[0]
+    t.check('the home is the overture home of the file address', rows.data?.length === 1 && row.source === 'overture' && row.address_slug === hit.addressSlug, JSON.stringify(rows.data))
+    t.check('it sits in the city of the address file, not in a city of the ZIP reference', row?.city_slug === hit.citySlug && !reference.includes(row?.city_slug), String(row?.city_slug))
+    t.check('it carries the tract and the coordinates of the file', row?.tract_geoid === hit.tractGeoid && typeof row?.lat === 'number')
+    const home = await ctx.fetchPage(barePath(hit))
+    t.check('the page of the file address shows the listing and is indexable', home.status === 200 && !/noindex/.test(robotsOf(home.html)), `status ${home.status}, robots "${robotsOf(home.html)}"`)
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
+const claimNoZip = {
+  name: 'claim-no-zip',
+  phase: 'A',
+  proves: 'claiming an address whose record has no ZIP code: the bare page shows no ZIP, the claim page asks for one, a ZIP of another state is refused with no row, and a ZIP of that city creates one overture home that carries the typed ZIP',
+  async run(ctx, t) {
+    const hit = await pickAddress(ctx, COUNTIES.noZip, { seed: SEED, withoutZip: true })
+    const path = barePath(hit)
+    const zips = zipsFor(hit.state, hit.citySlug)
+    if (!zips.inCity || !zips.otherState) throw new Error(`the ZIP reference has no ZIP for ${hit.citySlug}, or none of another state`)
+    t.note(`sampled ${hit.addressLine}, ${hit.city}, ${hit.state}, no ZIP (county ${hit.countyFips}) -> ${path}; ZIP of the city ${zips.inCity}, ZIP of another state ${zips.otherState}`)
+    const user = await ctx.newUser('claim-no-zip')
+    const { page, problems } = await ctx.launch()
+    const before = await countProperties(ctx)
+
+    await t.step('the bare page and the claim page', async () => {
+      const bare = await ctx.fetchPage(path)
+      t.check('the bare page answers 200 and shows no ZIP code row', bare.status === 200 && !visibleText(bare.html).includes('ZIP code'), `status ${bare.status}`)
+      await ctx.signIn(page, user.email, user.password, path)
+      await page.waitForURL(`${ctx.base}${path}`)
+      await page.getByRole('link', { name: 'Claim this home' }).click()
+      await page.waitForURL(`${ctx.base}/claim/at/ca/${hit.citySlug}/${hit.addressSlug}`)
+      t.check('the claim page asks for the ZIP code', (await page.getByLabel('ZIP code').count()) === 1)
+    })
+
+    await t.step('a ZIP code of another state is refused', async () => {
+      await page.getByLabel('ZIP code').fill(zips.otherState)
+      await page.getByRole('button', { name: 'Yes, claim this home' }).click()
+      await page.locator('#claim-zip-error').waitFor()
+      const message = await page.locator('#claim-zip-error').innerText()
+      t.check('the form says the ZIP code is not in the state of the address', message.includes(`ZIP code ${zips.otherState} is not in ${hit.state}`), message)
+      t.check('no row was created', (await countProperties(ctx)) === before)
+    })
+
+    await t.step('a ZIP code of the city', async () => {
+      await page.getByLabel('ZIP code').fill(zips.inCity)
+      await page.getByRole('button', { name: 'Yes, claim this home' }).click()
+      await page.waitForURL(/\/account\/homes\/[0-9a-f-]{36}/)
+      const propertyId = page.url().match(/homes\/([0-9a-f-]{36})/)[1]
+      t.check('exactly one new home row', (await countProperties(ctx)) === before + 1)
+      const home = await ctx.db.from('properties').select('*').eq('id', propertyId).single()
+      t.check(
+        'the home is an overture home at the file address, with the typed ZIP code',
+        home.data?.source === 'overture' && home.data?.created_by === user.id && home.data?.address_slug === hit.addressSlug && home.data?.city_slug === hit.citySlug && home.data?.zip === zips.inCity,
+        JSON.stringify(home.data),
+      )
+      t.check('it carries the county code, the tract and the coordinates of the file', home.data?.county_fips === hit.countyFips && home.data?.tract_geoid === hit.tractGeoid && typeof home.data?.lat === 'number')
+      const claims = await ctx.db.from('owner_claims').select('*').eq('property_id', propertyId)
+      t.check('one pending claim by the member', claims.data?.length === 1 && claims.data[0].status === 'pending' && claims.data[0].user_id === user.id, JSON.stringify(claims.data))
+      const after = await ctx.fetchPage(path)
+      t.check('the page now shows the ZIP code and stays noindex while the claim is pending', after.status === 200 && visibleText(after.html).includes(zips.inCity) && /noindex/.test(robotsOf(after.html)), `status ${after.status}`)
+    })
+    t.check('no console errors or failed requests', problems.length === 0, [...new Set(problems)].join(' | '))
+  },
+}
+
 const notInFiles = {
   name: 'address-not-in-files',
   phase: 'A',
@@ -282,4 +390,4 @@ const verified = {
   },
 }
 
-export const addressChecks = [bare, redirect, unknown, post, claim, notInFiles, verified]
+export const addressChecks = [bare, redirect, unknown, post, postTyped, claim, claimNoZip, notInFiles, verified]

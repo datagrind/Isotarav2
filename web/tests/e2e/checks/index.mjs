@@ -11,5 +11,7 @@ import layout from './layout.mjs'
 import sitemapsIndexed from './sitemaps-indexed.mjs'
 import claimAutoVerify from './claim-auto-verify.mjs'
 import { addressChecks } from './addresses.mjs'
+import cities from './cities.mjs'
+import suggest from './suggest.mjs'
 
-export const checks = [ssr, jsonld, sitemaps, search, claim, post, publish, hardening, layout, sitemapsIndexed, claimAutoVerify, ...addressChecks]
+export const checks = [ssr, jsonld, sitemaps, search, claim, post, publish, hardening, layout, sitemapsIndexed, claimAutoVerify, ...addressChecks, cities, suggest]

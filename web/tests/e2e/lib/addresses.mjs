@@ -2,6 +2,8 @@
 // tests/addresses/support.ts), then confirmed through the reader the site itself uses. No street
 // address is written into a check.
 
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { DuckDBInstance } from '@duckdb/node-api'
 import { addressKey, addressStoreConfigured, findAddress } from '../../../lib/listings/addresses/index.ts'
 import { slugify } from '../../../lib/listings/slug.ts'
@@ -19,15 +21,16 @@ export function requireStore() {
 
 /**
  * Rows of one county file of California, in a pseudo-random order that depends on `seed`.
+ * `withoutZip` samples the rows whose record has no ZIP code instead of the rows that have one.
  * @returns {Promise<{ citySlug: string, key: string, addressSlug: string, number: string, street: string, zip: string }[]>}
  */
-export async function sampleRows(fips, { citySlug, n = 60, seed, needTract = true } = {}) {
+export async function sampleRows(fips, { citySlug, n = 60, seed, needTract = true, withoutZip = false } = {}) {
   const file = requireStateFiles(fixtureRoot(), 'CA').files.get(fips)
   if (!file) throw new Error(`No address file for county ${fips} in ${fixtureRoot()}`)
   const instance = await DuckDBInstance.create(':memory:')
   const connection = await instance.connect()
   try {
-    const where = ["zip <> ''", needTract ? "tract6 <> ''" : 'true', citySlug ? `k LIKE '${citySlug}/%'` : 'true'].join(' AND ')
+    const where = [withoutZip ? "zip = ''" : "zip <> ''", needTract ? "tract6 <> ''" : 'true', citySlug ? `k LIKE '${citySlug}/%'` : 'true'].join(' AND ')
     const result = await connection.runAndReadAll(
       `SELECT k, number, street, zip FROM read_parquet('${file}') WHERE ${where} ORDER BY hash(k || '${seed}'), k LIMIT ${n}`,
     )
@@ -51,18 +54,57 @@ export async function sampleRows(fips, { citySlug, n = 60, seed, needTract = tru
 
 /**
  * A real address of the county, confirmed by the reader (the reader finds it under the same slug,
- * with a ZIP and a tract) and not yet a row of `properties`. Returns the reader's hit.
+ * with a ZIP and a tract) and not yet a row of `properties`. Returns the reader's hit. With
+ * `withoutZip` the address is one whose record has no ZIP code.
  */
 export async function pickAddress(ctx, fips, options) {
   requireStore()
   for (const row of await sampleRows(fips, options)) {
     const hit = await findAddress('CA', row.citySlug, row.addressSlug)
-    if (!hit || hit.addressSlug !== row.addressSlug || !hit.zip || !hit.tractGeoid || hit.countyFips !== fips) continue
+    if (!hit || hit.addressSlug !== row.addressSlug || Boolean(hit.zip) === Boolean(options?.withoutZip) || !hit.tractGeoid || hit.countyFips !== fips) continue
     const existing = await ctx.db.from('properties').select('id').eq('state', 'CA').eq('city_slug', hit.citySlug).eq('address_key', hit.key).limit(1)
     if (existing.error || existing.data.length > 0) continue
     return hit
   }
   throw new Error(`No usable address found in county ${fips}`)
+}
+
+/**
+ * ZIP codes from the local ZIP reference: one that lists the city (`inCity`), and one of another
+ * state (`otherState`). Read straight from the files of the fixture folder.
+ * @returns {{ inCity: string | null, otherState: string | null }}
+ */
+export function zipsFor(state, citySlug) {
+  const root = fixtureRoot()
+  const release = JSON.parse(readFileSync(path.join(root, 'current.json'), 'utf8')).addresses
+  const folder = path.join(root, 'addresses', `v=${release}`, 'zips')
+  let inCity = null
+  let otherState = null
+  for (const name of readdirSync(folder).sort()) {
+    const file = JSON.parse(readFileSync(path.join(folder, name), 'utf8'))
+    for (const [zip, entry] of Object.entries(file)) {
+      if (!inCity && entry[0] === state && entry[3].some(([slug]) => slug === citySlug)) inCity = zip
+      if (!otherState && entry[0] !== state && entry[3].length > 0) otherState = zip
+    }
+    if (inCity && otherState) break
+  }
+  return { inCity, otherState }
+}
+
+/**
+ * The city slugs the ZIP reference file lists for a ZIP (without the cities the address files add),
+ * read straight from the fixture folder. Empty when the reference does not know the ZIP.
+ * @returns {string[]}
+ */
+export function referenceCities(zip) {
+  const root = fixtureRoot()
+  const release = JSON.parse(readFileSync(path.join(root, 'current.json'), 'utf8')).addresses
+  try {
+    const file = JSON.parse(readFileSync(path.join(root, 'addresses', `v=${release}`, 'zips', `zip3=${zip.slice(0, 3)}.json`), 'utf8'))
+    return Object.hasOwn(file, zip) ? file[zip][3].map(([slug]) => slug) : []
+  } catch {
+    return []
+  }
 }
 
 /** `/ca/san-diego/123-main-st` */

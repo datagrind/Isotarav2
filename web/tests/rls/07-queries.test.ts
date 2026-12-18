@@ -370,6 +370,8 @@ describe('rls 07: sitemaps', () => {
   })
 })
 
+// This test pages through rows by offset, so it needs a table nobody else writes to meanwhile:
+// `npm run test:rls` runs the test files one at a time (--test-concurrency=1) for that reason.
 describe('rls 07: more than 1000 rows (the Data API caps one response at 1000)', () => {
   test('14. facets, property lists and sitemap entries fetch every row across pages', async () => {
     const big = await fx.market()

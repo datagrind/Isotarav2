@@ -12,7 +12,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test \"tests/unit/*.test.ts\"",
-    "test:rls": "node --test \"tests/rls/*.test.ts\"",
+    "test:rls": "node --test --test-concurrency=1 \"tests/rls/*.test.ts\"",
     "db:start": "node scripts/stack.mjs start",
     "db:reset": "node scripts/stack.mjs reset",
     "db:stop": "node scripts/stack.mjs stop",
