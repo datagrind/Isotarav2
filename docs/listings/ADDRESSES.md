@@ -1,8 +1,9 @@
 # Isotara Listings — every US address (Phase 2 plan)
 
-Status: **Plan, awaiting Ben's approval.** Nothing in this document is built yet. Branch
-`feat/isotara-listings`, starting from commit `f0267a5`. All numbers were measured on 17 December
-2026 against Overture release `2026-12-16.0`; section 10 says how.
+Status: **Approved by Ben on 18 December 2026, with two changes (Q2 and Q4, section 1.3). Code in
+progress.** Branch `feat/isotara-listings`, starting from commit `f0267a5`. The Explore numbers
+were measured on 17 December 2026 against Overture release `2026-12-16.0`; section 10 says how.
+The exact file formats and build rules are in `ADDRESS_FILES.md`.
 
 Goal: every US address has a page on the site, at $0 storage cost. Addresses stay out of
 Postgres. A home gets a `listings.properties` row only when someone posts or claims it.
@@ -33,18 +34,27 @@ Words used here:
 
 ### 1.2 The numbers you asked for
 
+The plan as first written included every source. With the custom-terms datasets left out (Q4):
+
 | | California | United States |
 |---|---|---|
 | Overture address records | 13,685,098 | 126,202,542 |
-| Street addresses after clean-up (one row per street address; units and duplicates merged) | 11,343,874 | 107,644,511 |
-| County files | 58 | 2,542 |
-| **Total Parquet size** | **157.7 MB** | **1.52 GB** |
-| Largest single file | 31.5 MB (Los Angeles County) | 31.5 MB (the same file) |
-| City and ZIP lookup files (JSON, one per state) | 163 KB | 2.5 MB in all |
+| Records left out as custom-terms sources (Q4) | 2,803,710 | 18,192,135 |
+| Street addresses in the files (one row per street address; units and duplicates merged) | 8,886,608 | measured by the US build in Code; about 92 million expected |
+| County files | 58 | measured by the US build |
+| **Total Parquet size** | **124.7 MB** | **about 1.3 GB expected** (1.52 GB with every source) |
+| Largest single file | 12.1 MB (San Diego County) | measured by the US build |
+| City and ZIP lookup file of the state (JSON) | 139 KB | about 2.5 MB in all |
+| ZIP reference, every US ZIP area (899 JSON files) | 2.6 MB in all | the same files |
+
+California is measured from the reference build of 18 December 2026. With every source included
+it was 11,343,874 addresses and 157.7 MB; Los Angeles County (2,689,651 records) and Santa Cruz
+County (114,059) are the two custom-terms sources there, and their files now hold 211 and 10
+addresses from other sources.
 
 R2 free tier: 10 GB of storage, 1 million writes and 10 million reads a month. The address files
-use about 15% of the storage allowance; two releases side by side during a refresh use
-about 30%.
+use about 13% of the storage allowance; two releases side by side during a refresh use
+about 26%.
 
 Expected lookup time (section 4.5 has the full table):
 
@@ -61,18 +71,18 @@ Your bucket and your server will sit closer together than that, so I expect lowe
 cannot measure them until the bucket exists. Code includes `npm run addresses:bench`, which
 prints the real figures against your bucket.
 
-### 1.3 Decisions I need from you
+### 1.3 Decisions
 
-Approving the plan accepts the recommended answer for each. Say so if you want another.
+Ben answered these on 18 December 2026. Q2 and Q4 differ from what the plan first recommended.
 
-| # | Question | Recommended |
+| # | Question | Decided |
 |---|---|---|
 | Q1 | What counts as "enriched" or "added data"? | Data that a person or an import adds to one home: owner details, a listing, future county records. The free computed facts of section 5 (flood zone, tract statistics, nearby places, building size) appear on every page, create no row and do not make a page indexable. Otherwise every one of the 108 million pages would become a row and an indexable page as soon as it is opened, which is what items 2 and 5 of your brief rule out. |
-| Q2 | Does a claim that is still pending make the page indexable? | Yes, as you wrote it: any claim that has not been rejected or revoked. The page content stays as today (owner details show only after verification, decision D4). The alternative is "verified claims only", which keeps thin pages out of Google until verification exists. |
-| Q3 | Which enrichment phases does Code build now? | E1 (Census tract statistics) and E3 (FEMA flood zone). E2 (nearby places) next. E4 (building size) last, after a licence decision (section 5). |
-| Q4 | About 18.2 million US records (14%) come from sources whose licence Overture marks as custom terms, including Los Angeles County, Massachusetts, Colorado, Minnesota, Oregon and New York City. Include them? | Yes, with a data-sources page that credits every source. Overture publishes them for reuse; the terms are each publisher's own. Excluding them leaves those places nearly empty. This is a licence call, so it is yours. The list is in section 10.3. |
-| Q5 | Where does the monthly refresh run? | A scheduled GitHub Actions workflow (`.github/workflows/listings-addresses-refresh.yml`, a new non-Listings file). It needs your push and two repository secrets. Until then the same script runs by hand: `npm run addresses:refresh`. |
-| Q6 | New packages in `web/package.json` | `hyparquet` 1.35.2 (runtime; reads Parquet; MIT; no dependencies; 317 KB) and `@duckdb/node-api` 2.0.1-r.1 (development only; runs the build script; MIT; a 95 MB binary that never ships with the site). |
+| Q2 | Does a claim that is still pending make the page indexable? | **No (changed by Ben).** Only a verified claim makes a page indexable. A pending, rejected or revoked claim does not. |
+| Q3 | Which enrichment phases does Code build now? | E1 (Census tract statistics) and E3 (FEMA flood zone) now. E2 (nearby places) next. E4 (building size) last, after a licence decision (section 5). |
+| Q4 | About 18.2 million US records (14%) come from sources whose licence Overture marks as custom terms, including Los Angeles County, Massachusetts, Colorado, Minnesota, Oregon and New York City. Include them? | **No, not for now (changed by Ben).** The build leaves out every record of those 41 datasets. `DATA_LICENSES.md` summarises each dataset's actual terms so Ben can approve them one by one; an approved dataset is added to `web/scripts/addresses/sources-allowed.json` and enters at the next build. Until then those places are thin, and their addresses get a page when someone posts or claims them (section 4.8). The list is in section 10.3. |
+| Q5 | Where does the monthly refresh run? | A scheduled GitHub Actions workflow (`.github/workflows/listings-addresses-refresh.yml`, a new non-Listings file). The file is written and committed locally, not pushed. It needs Ben's push and two repository secrets. Until then the same script runs by hand: `npm run addresses:refresh`. |
+| Q6 | New packages in `web/package.json` | Approved: `hyparquet` 1.35.2 (runtime; reads Parquet; MIT; no dependencies; 317 KB) and `@duckdb/node-api` 2.0.1-r.1 (development only; runs the build script; MIT; a 95 MB binary that never ships with the site). |
 
 ### 1.4 Blocked on you
 
@@ -83,7 +93,7 @@ Approving the plan accepts the recommended answer for each. Say so if you want a
 | Per-operation authorization for five migration files on the live `isotara` project (four from Phase 1, one new) | Anything running against the live database | Local stack only. The live project is active and has no `listings` schema yet |
 | Where the site is hosted and in which region | Final latency; the server's environment variables | I assume a Node.js host (Node 24) near US West, because the Supabase project is in `us-west-1` |
 | `git push` and two GitHub secrets | The scheduled monthly refresh | The refresh script runs by hand |
-| Licence review of Q4, and of building footprints if you choose E4 | Publishing those records | Nothing is published before the upload |
+| Approval of custom-terms datasets, one by one, from `DATA_LICENSES.md`; and of building footprints if you choose E4 | Including those records | They are left out of every build |
 | `docs/ASM_SPEC.html` | Converting the specs to ASM | This document stays in Markdown, like the other four |
 
 ## 2. What Explore found
@@ -137,7 +147,7 @@ replaced by D24.
 | D23 | Only the server creates homes. Posting, claiming and "Publish from Isotara" call one function that reads the address from the address file and inserts the row with the service role. Signed-in users lose the right to insert into `listings.properties` directly. | The row's city, county and coordinates must come from the file, not from the browser. The daily cap of 20 new homes per account stays in the database. |
 | D24 | Posting works anywhere in the US. `listings.markets` becomes the list of featured cities (home page, footer) and gates nothing. | Your brief, item 7. |
 | D25 | An address that is not in the files is accepted when its ZIP exists and its city and state agree with a ZIP reference built from Census files. It is stored with `source = 'user'`, as today. | Hawaii, New Hampshire and the thin states need this path on day one. |
-| D26 | A page is indexable when it has a public listing, or a claim that is not rejected or revoked, or added data (Q1). The rule is one SQL function, used by both the robots tag and the sitemap. | Your brief, item 5. One definition cannot drift apart. |
+| D26 | A page is indexable when it has a public listing, or a verified claim, or added data (Q1). A pending claim does not count (Q2). The rule is one SQL function, used by both the robots tag and the sitemap. | Your brief, item 5, with your change to Q2. One definition cannot drift apart. |
 | D27 | A URL whose slug differs only in spelling from the stored one (`…-boulevard` for `…-blvd`) redirects permanently to the stored one. | One URL per home. |
 | D28 | Autocomplete needs a place: a ZIP, or a city and state, or the city page you are on. Suggestions start from the house number. It uses the native `<input list>` with `<datalist>`; without JavaScript the same search runs on submit. | The partition to read is chosen by the place. Searching by street name alone would need a second copy of every file sorted by street. |
 | D29 | Releases are written under a new prefix and go live by changing one pointer file. The previous release is kept until the next refresh. | A failed build never touches what the site reads, and rollback is one file. |
@@ -155,7 +165,7 @@ addresses/v=2026-12-16.0/index.json                  build report: counts and by
 addresses/v=2026-12-16.0/state=CA/manifest.json      cities and ZIPs of the state
 addresses/v=2026-12-16.0/state=CA/county=06067/part-0.parquet
 addresses/v=2026-12-16.0/zips/zip3=956.json          ZIP reference, one file per 3-digit prefix
-acs/v=2024/state=06/county=06067.json                phase E1
+acs/v=2024/state=CA/county=06067.json                phase E1
 places/v=2026-12-16.0/state=CA/county=06067.parquet  phase E2
 buildings/v=2026-12-16.0/state=CA/county=06067.parquet   phase E4
 ```
@@ -179,10 +189,12 @@ buildings/v=2026-12-16.0/state=CA/county=06067.parquet   phase E4
 | `lat_e6`, `lon_e6` | 32-bit integer | Degrees times 1,000,000 |
 | `units` | 16-bit integer | How many units the source lists at this address; 0 for none |
 | `tract6` | string, may be empty | Census tract within the county; with the county code it selects the tract statistics of E1 |
-| `src` | string | Overture's source dataset, for attribution: `NAD`, `us/ca/sacramento` |
+| `src` | string | Overture's source dataset, for attribution: `National Address Database`, `us/ca/sacramento` |
 
-Compression: zstd. Row groups of 5,000 rows, each with the smallest and largest `k`, which is
-what lets the reader fetch one group instead of the file. The city name and the county name are
+Compression: zstd. Row groups of 6,144 rows, each with the smallest and largest `k`, which is
+what lets the reader fetch one group instead of the file. (The benchmark asked DuckDB for 5,000;
+DuckDB writes whole blocks of 2,048 rows, so the files it measured had 6,144-row groups. The
+build now asks for 6,144 outright.) The city name and the county name are
 not stored per row; they come from the manifest.
 
 ### 4.3 Build script
@@ -192,17 +204,20 @@ It is the scratch pipeline I used for the measurements, moved into the repositor
 
 1. **Extract.** Read the US rows of the release straight from Overture's public bucket over
    HTTPS. Keep number, street, unit, postcode, city fields, point and source.
-2. **Locate.** Join each point to its Census tract (public shapefile, 85,184 tracts). The tract
+2. **Leave out** the records of custom-terms datasets that are not on the allow-list (Q4).
+3. **Locate.** Join each point to its Census tract (public shapefile, 85,184 tracts). The tract
    gives the county. A point that falls just across a state line takes the most common county of
    its ZIP in its own state.
-3. **Name.** Apply the city rule (D20), title-case, make the slugs and the key (D18).
-4. **Merge.** One row per state, city and key. Units become a count. The row keeps the
+4. **Name.** Apply the city rule (D20), title-case, make the slugs and the key (D18). Slugs and
+   keys are computed with the site's own functions, so the build and the site cannot differ.
+5. **Merge.** One row per state, city and key. Units become a count. The row keeps the
    coordinates of the record without a unit when there is one.
-5. **Write.** Per state, per county: the Parquet file, sorted. Then the state manifest, the ZIP
+6. **Write.** Per state, per county: the Parquet file, sorted. Then the state manifest, the ZIP
    reference and the build report.
 
-It runs one state at a time. Running the whole country in one pass needed more temporary disk
-than this container allows, so the measurement run itself was done per state.
+It runs one state at a time, from extract to files, so memory and working disk are bounded by the
+largest state. Running the whole country in one pass needed more temporary disk than this
+container allows.
 
 Measured in this session's container (4 CPUs, 15 GB of memory) for the whole country: extract
 6 minutes, locate 4 minutes, name 3 minutes, merge and write 24 minutes (on two low-priority
@@ -279,8 +294,8 @@ Measured with the real California files behind a local server that adds the R2 d
   suggestion read its row groups one after the other; Code reads them in parallel, so the 526 ms
   should come down to about the time of one request.
 - A new server process adds about 230 ms once, for loading and warming up the reader.
-- Row-group size was chosen from three candidates: 5,000 rows gave 259 ms, 20,000 rows 321 ms and
-  100,000 rows 655 ms per warm lookup, for nearly the same total size (157.8, 156.2 and 160.9 MB
+- Row-group size was chosen from three candidate settings: 5,000 rows (written as 6,144) gave
+  259 ms, 20,000 rows 321 ms and 100,000 rows 655 ms per warm lookup, for nearly the same total size (157.8, 156.2 and 160.9 MB
   for California).
 
 What this means in practice:
@@ -327,7 +342,7 @@ Opening a page never creates a row, so a crawler cannot fill the database.
 `listings.property_indexable(property)` returns true when the home has
 
 - a public listing, or
-- a claim whose status is pending or verified (Q2), or
+- a verified claim (Q2; a pending, rejected or revoked claim does not count), or
 - added data: owner details that are publicly visible, or facts from a public-records import.
 
 The property page's robots tag and the `sitemap_properties` view both call it. Sample homes stay
@@ -355,7 +370,8 @@ every such city.
 
 1. Drop the foreign key from `properties.zip` to `markets`.
 2. Add `listings.address_key(slug)` (D18) and a stored generated column `properties.address_key`,
-   unique per state and city.
+   unique per state and city. Add two optional columns, `county_fips` and `tract_geoid`, so a home
+   keeps its tract statistics (E1) after it gets a row.
 3. Replace the insert trigger: no market lookup; it keeps the 20-a-day cap per account, the slug
    rule and the reserved slugs.
 4. Revoke direct insert on `properties` from signed-in users and drop that policy (D23).
@@ -377,7 +393,7 @@ your authorization for this file and for the four Phase 1 files before it; none 
 | `listings.markets` | Gate for posting, pages and sitemaps | List of featured cities |
 | Unknown address slug | 404 | Bare page when the address file has it; 404 only when neither has it |
 | Who inserts a home | The signed-in user's own database client | The server, after reading the address file |
-| Indexable | Imported homes always; user-added homes while they have a listing | Listing, claim or added data |
+| Indexable | Imported homes always; user-added homes while they have a listing | Listing, verified claim or added data |
 | City and landing pages | Market cities | Any city with a home |
 | Sitemap of homes | Every imported home | Indexable homes only |
 | `npm run import` | Loads parcels for a ZIP | Loads the local sample data only |
@@ -408,27 +424,38 @@ estimate we did not compute.
 ### 6.1 Before the workers start (coordinator)
 
 - One preparation commit: the two packages in `web/package.json` and the lockfile, the npm script
-  names, the word-pair table and the shared key test cases.
-- A reference build of California with the final rules, made with the scratch pipeline. It is the
-  answer key for task P1.
+  names, the word-pair table (89 pairs), the shared key test cases (81), the empty source
+  allow-list, and `ADDRESS_FILES.md` (formats and rules).
+- A reference build of California with the final rules, made with the scratch pipeline, and a
+  comparison tool that reports every difference between two builds. Together they are the answer
+  key for task P1. The tool was proven first: it passes on two independent builds of the same
+  input (which are byte-identical) and reports each of four faults planted in a copy.
 
 ### 6.2 Tasks
 
 Each task is one worker, one worktree, one branch off `feat/isotara-listings`. All workers are
-Sonnet. No file has two owners at the same time.
+Sonnet. No file has two owners at the same time. Two tasks were added after approval: **P0**
+(the storage client and the local stand-in server, which both P1 and P2 need) and **L1**
+(`DATA_LICENSES.md`, Q4). The two enrichment phases share their files, so one worker (**E**)
+builds both.
 
 | Task | Does | Owns | Done when |
 |---|---|---|---|
-| **P1** Build script | Sections 4.3 and 4.4: build, serve, upload, refresh | `web/scripts/addresses/**` | Its California output equals the reference build: same files, same row count and same keys per county. The US build completes within the stated time and disk. Refresh passes a dry run against the local server |
-| **P2** Reader | Section 4.5: key rule in TypeScript, R2 client with signing, footer cache, exact lookup, prefix scan, manifest and ZIP reference, text parsing, and `npm run addresses:bench` | `web/lib/listings/addresses/**`, `web/tests/unit/address-*.test.ts`, `web/tests/addresses/**` | 200 sampled real California addresses are found; each exact lookup reads one row group per county file; request counts and bytes match section 4.5; the signer passes Amazon's published test case; unit tests pass |
+| **P0** Storage | The S3 subset of `ADDRESS_FILES.md` section 3: client with request signing, and the local stand-in server | `web/lib/listings/addresses/s3.ts`, `web/scripts/addresses/serve.ts`, `web/tests/unit/address-s3.test.ts` | The signer passes Amazon's published test cases; read, range read, write, delete and list work against the stand-in, signed and unsigned |
+| **L1** Licences | `DATA_LICENSES.md`: the actual terms of each of the 41 custom-terms datasets | `docs/listings/DATA_LICENSES.md` | Every dataset has its publisher, the page its terms are on, and a quoted line for each of attribution, commercial use, share-alike and redistribution, or "not found" |
+| **P1** Build script | Sections 4.3 and 4.4: build, upload, refresh | `web/scripts/addresses/**` except `serve.ts` | Its California output passes the comparison tool against the reference build. The US build completes within the stated time and disk. Refresh passes a dry run against the local server |
+| **P2** Reader | Section 4.5: key rule in TypeScript, footer cache, exact lookup, prefix scan, manifest and ZIP reference, text parsing, and `npm run addresses:bench` | `web/lib/listings/addresses/**` except `s3.ts` and `word-pairs.json`, `web/tests/unit/address-*.test.ts` except the P0 one, `web/tests/addresses/**` | 200 sampled real California addresses are found; each exact lookup reads one row group per county file; request counts and bytes match section 4.5; unit tests pass |
 | **P3** Database | Section 4.9 and its tests | the new migration file, `web/tests/rls/**`, `web/lib/listings/types.ts`, the seed and fixtures | Local reset applies five migrations; the rule tests pass, including: a user cannot insert a home directly, the cap still holds, the key is unique, `property_indexable` matches its truth table |
 | **B1** Flows | Sections 4.6 and 4.7: materialize, post, claim, publish, bare page, redirect, robots, sitemaps, the new claim route | `web/lib/listings/account/**`, `actions/**`, `queries.ts`, `sitemap.ts`, the property and claim routes, `components/listings/property/**`, the matching end-to-end checks, `scripts/verify/run.mjs`, the end-to-end harness | The Done-when checks of section 6.4 for bare pages, posting and claiming pass |
 | **B2** Search and cities | Sections 4.5 (interface) and 4.8: suggest endpoint, the suggestion box, search results, post form, city and landing pages for any city, home page and footer copy, and a data-sources page that credits every source (Q4) | `web/app/(site)/search/**`, a new `web/app/api/addresses/**`, `components/listings/browse/**`, `components/listings/post/**`, the city and landing routes, a new `web/lib/listings/cities.ts`, the search and layout checks | Search and suggestion checks pass, with JavaScript on and off; the legacy-pattern scan is clean for touched files |
-| **E** One task per chosen phase | Section 5 | `web/lib/listings/facts/**`, `components/listings/property/FactSlots.tsx`, `web/scripts/addresses/enrich-*.ts` | Each provider returns real values for sampled California addresses and nothing when the source has none |
+| **E** Enrichment E1 and E3 | Section 5 | `web/lib/listings/facts/**`, `components/listings/property/FactSlots.tsx`, `web/scripts/addresses/enrich-*.ts` | Each provider returns real values for sampled California addresses and nothing when the source has none |
 | **V1** Verify | Runs the whole of `npm run verify` on the merged branch and reviews the diff against this plan. A worker that wrote none of the code | nothing | Raw output of every step; a list of differences from the plan |
 
-Order: P1, P2 and P3 together. Then B1. Then B2 together with the enrichment tasks. Then V1. I
-merge one branch at a time and re-run the checks after each merge. At the end I bring `SPEC.md`,
+Order: P0, P3 and L1 together. Then P1 and P2 together. Then B1. Then B2 together with E. Then
+V1. I merge one branch at a time and re-run the checks after each merge. Between the merge of P3
+and the merge of B1 the end-to-end checks that post a listing do not pass, because the database
+no longer lets a signed-in user insert a home directly and the new server function arrives with
+B1; `npm run verify` is green again from B1 on. At the end I bring `SPEC.md`,
 `DATA_MODEL.md`, `ROUTE_MAP.md`, `web/README.md` and this document in line with what was built.
 
 Web interface work follows the Modern Web Guidance output collected in Explore (forms:
@@ -437,9 +464,9 @@ a polite live region for the result count). The legacy-pattern scan runs in Veri
 
 ### 6.3 Budget
 
-4 of the 20 worker spawns are used (three Explore workers, one benchmark). Planned: P1, P2, P3,
-B1, B2, V1 and one per enrichment phase, so 8 for the recommended phases, leaving 8 for
-re-briefs. All Sonnet. I stop and report at the cap or before any Opus.
+4 of the 20 worker spawns are used (three Explore workers, one benchmark). Planned: P0, P3, L1,
+P1, P2, B1, B2, E and V1, so 9, leaving 7 for re-briefs. All Sonnet. I stop and report at the cap
+or before any Opus.
 
 ### 6.4 How it is verified
 
@@ -449,9 +476,9 @@ prints the one command that builds them. New end-to-end checks:
 
 | Your Done-when line | Check |
 |---|---|
-| Search finds sampled real addresses, reads one partition, meets the Plan's latency | Reader tests: 200 sampled addresses; one row group per file; request and byte counts; time under the added R2 delay within the figures of section 4.5 |
-| Bare page: server-rendered, noindex, in no sitemap, no row | Fetch a real Los Angeles address page without JavaScript: address in the HTML, `noindex`, absent from every sitemap file, row count unchanged |
-| Post or claim outside 95610: one row, indexable, in the sitemap | Post at a real address in another county; claim a second one; each time exactly one new row, the robots tag gone, the URL in the sitemap |
+| Search finds sampled real addresses, reads one partition, meets the Plan's latency | Reader tests: 200 addresses sampled from the local files at run time; one row group per file; request and byte counts; time under the added R2 delay within the figures of section 4.5 |
+| Bare page: server-rendered, noindex, in no sitemap, no row | Fetch a real San Diego address page without JavaScript: address in the HTML, `noindex`, absent from every sitemap file, row count unchanged. (Los Angeles County is a custom-terms source and is left out, Q4.) |
+| Post or claim outside 95610: one row, indexable, in the sitemap | Post at a real address in another county: exactly one new row, the robots tag gone, the URL in the sitemap. Claim a second one: one new row, still `noindex` and out of the sitemap while the claim is pending; after the claim is verified (the local auto-verify switch) the robots tag is gone and the URL is in the sitemap |
 | Posting at an address missing from Overture creates it | Post at an invented house number on a real street, and at a Honolulu address; one row each with `source = 'user'` |
 | Full-US build and upload | Run in Code if the bucket and token exist; otherwise the command is in the closing report |
 
@@ -501,7 +528,7 @@ coordinate lookup for hand-added homes (E0).
 | A cold server pays for footers again | First lookup per county about 0.75 s | Footers are cached in memory and are small (12 KB for the median county, 379 KB for Los Angeles County) |
 | FEMA does not answer | No flood zone on that page view | Time limit, cached answers, the slot stays empty |
 | Overture changes its schema | The monthly build fails | The refresh stops before the switch; the site keeps the old release |
-| A source's licence terms | You may need to drop a source | The build can leave out any source dataset by name; `src` is kept per row |
+| A source's licence terms | A source has to be dropped or may be added | Custom-terms datasets are out unless listed in `sources-allowed.json`; `src` is kept per row |
 | Wrong city for an address | The page sits under an unexpected city URL | A known limit of the source. Once a home has a row, its city no longer changes with later releases |
 | The refresh does not fit a standard GitHub runner (14 GB of disk; this run used about 15 GB) | The scheduled run fails | P1 stages one state at a time and measures the disk it needs; if it still does not fit, the refresh runs by hand |
 | Read operations exceed the free 10 million | $0.36 per further million | Hourly page cache, per-visitor limit on suggestions, a notification |
@@ -599,6 +626,9 @@ groups), 1% below the final setting.
 | **US** | 125,547,502 | 107,644,511 | 143,775,355 | 75 | 1,505.2 MB |
 
 ### 10.3 Sources that carry custom terms or need credit
+
+The custom-terms datasets below are **left out of the build** (Q4) until Ben approves them one by
+one; `DATA_LICENSES.md` has each one's terms.
 
 Custom terms (`LicenseRef-Proprietary` in Overture's source field), 18,192,135 records in 41
 datasets: Massachusetts statewide 3,658,174; Colorado statewide 2,754,831; Los Angeles County
