@@ -46,10 +46,10 @@ export function checkRobotsTxt(text, options) {
   const rules = parseRobots(text)
   add('group', rules.allow.length + rules.disallow.length > 0, 'has a User-agent: * group with rules', 'no rules for *')
   add('allow-root', !isBlocked(rules, '/'), 'allows /', `rules: ${JSON.stringify(rules)}`)
-  for (const path of ['/account', '/claim/abc', '/sign-in', '/sign-up', '/auth/confirm', '/search', '/styleguide']) {
+  for (const path of ['/account', '/claim/abc', '/sign-in', '/sign-up', '/auth/confirm', '/search', '/api/addresses', '/styleguide']) {
     add(`blocks:${path}`, isBlocked(rules, path), `disallows ${path}`, 'crawlers may fetch it')
   }
-  for (const path of ['/l/seedr001', '/ca/citrus-heights', '/ca/citrus-heights/rentals', '/post', '/sitemap.xml', '/sitemaps/static.xml']) {
+  for (const path of ['/l/seedr001', '/ca/citrus-heights', '/ca/citrus-heights/rentals', '/post', '/data-sources', '/sitemap.xml', '/sitemaps/static.xml']) {
     add(`allows:${path}`, !isBlocked(rules, path), `does not disallow ${path}`, 'crawlers are blocked from it')
   }
   const want = `${options.siteUrl}/sitemap.xml`

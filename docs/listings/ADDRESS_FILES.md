@@ -249,6 +249,8 @@ getCityInfo(state, citySlug): Promise<{ name: string; addresses: number; countie
 lookupZip(zip): Promise<{ zip: string; state: string; countyFips: string; county: string; cities: { slug: string; name: string }[] } | null>
 addressKey(slug: string): string
 addressStoreConfigured(): boolean
+getAddressIndex(): Promise<{ release: string; builtAt: string; addresses: number; sources: { name: string; license: string; addresses: number }[] } | null>
+getDataPointer(): Promise<{ addresses: string | null; acs: string | null } | null>
 ```
 
 - State arguments are accepted in either case. A missing manifest means the state has no files.
@@ -273,6 +275,9 @@ addressStoreConfigured(): boolean
   or its plain slug continues with what was typed. Rows come back in key order, at most `limit`
   (default 8). With a ZIP as the place: do this for each of the ZIP's cities and keep rows whose
   `zip` is that ZIP or empty.
+- `getAddressIndex` reads the `index.json` of the current release (cached per release) for the
+  data-sources page: the sources with their licence tag, most addresses first. `getDataPointer`
+  returns what `current.json` names (the address release and the Census year).
 - `searchAddresses` finds the place inside the text: a five-digit ZIP at the end; else a
   two-letter state at the end preceded by a city (after a comma, or the longest run of words that
   is a city slug of that state).

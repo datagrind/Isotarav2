@@ -9,11 +9,26 @@ Format: Markdown. Ben's standard for agent-facing specs is ASM (Agent Semantic M
 `332b143`), and neither are `AGENTS.md` or `WORKFLOW.md`. These four documents convert to ASM once
 the spec file is added.
 
+**Phase 2 ("every US address", `ADDRESSES.md`) was built on top of this and changes parts of
+it.** This document still describes Phase 1 as it was built; where Phase 2 replaced something,
+the newer documents are right:
+
+| In this document | Since Phase 2 |
+|---|---|
+| D5: listings only in an active market | Replaced by D24: posting and claiming work at any US address; `listings.markets` only names featured cities |
+| D11: all five fact slots show "planned" | Census tract statistics and the FEMA flood zone are live (`ADDRESSES.md` section 5) |
+| Homes come from a parcel import into Postgres (§4, §5) | Addresses live in Parquet files in an object store; a home gets a row only when someone posts or claims it. `npm run import` only loads the local sample data |
+| A signed-in user inserts the home row when posting (§4.3, §7) | Only the server inserts homes (`findOrCreateHome`); `DATA_MODEL.md` 1.2 |
+| Which pages are indexable (§6) | One database rule, `property_indexable`; `ROUTE_MAP.md` section 1 |
+| City and landing pages exist for market cities (§4.2) | For any city with a home or in the address files |
+| Four migration files; 11 verify steps; the check list of §8 | Five migration files; 12 steps; the Phase 2 checks are in `ADDRESSES.md` section 6.4 |
+
 Companion documents:
 
 - `DATA_MODEL.md` — the `listings` schema, RLS, and the migration files to be written.
 - `ROUTE_MAP.md` — every route, how it renders, and what SEO output it carries.
 - `PORT_MAP.md` — which isotarav2 components and styles port as-is, which change, which wait.
+- `ADDRESSES.md`, `ADDRESS_FILES.md`, `DATA_LICENSES.md` — Phase 2: every US address.
 
 ---
 
@@ -406,7 +421,7 @@ Nothing below is done, and none of it can be done from the build container.
 | What | Why |
 |---|---|
 | Restore the paused `isotara` Supabase project | Its schema could not be read while paused, so a name conflict with an existing `listings` schema or `listing-photos` bucket has not been ruled out |
-| Authorize each of the four migration files, one at a time, in order | No DDL runs against the live project without per-operation authorization |
+| Authorize each of the five migration files (four from Phase 1, one from Phase 2), one at a time, in order | No DDL runs against the live project without per-operation authorization |
 | Add `listings` to the project's exposed schemas (API settings) | The Data API serves only exposed schemas. Locally this is in `web/supabase/config.jsonc` |
 | Auth settings: choose whether email confirmation is on; add `{site}/auth/confirm` to the redirect allow-list | Sign-up works either way; with confirmation on, the email link lands on `/auth/confirm` |
 | Production values: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_SITE_VERIFICATION` | Canonicals, sitemaps and share tags are built from the site URL; the Search Console tag appears once its token is set |

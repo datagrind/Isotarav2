@@ -49,12 +49,13 @@ test('a sitemap that is invalid against the XSD is rejected by xmllint', () => {
 })
 
 test('robots.txt: a good file passes, and each broken rule is named', () => {
-  const good = 'User-Agent: *\nAllow: /\nDisallow: /account\nDisallow: /claim\nDisallow: /sign-in\nDisallow: /sign-up\nDisallow: /auth\nDisallow: /search\nDisallow: /styleguide\n\nSitemap: https://example.test/sitemap.xml\n'
+  const good = 'User-Agent: *\nAllow: /\nDisallow: /account\nDisallow: /claim\nDisallow: /sign-in\nDisallow: /sign-up\nDisallow: /auth\nDisallow: /search\nDisallow: /api\nDisallow: /styleguide\n\nSitemap: https://example.test/sitemap.xml\n'
   const options = { siteUrl: 'https://example.test' }
   const codes = (text: string) => checkRobotsTxt(text, options).filter((result) => !result.ok).map((result) => result.code)
   assert.deepEqual(codes(good), [])
   assert.deepEqual(codes(good.replace('Disallow: /search\n', '')), ['blocks:/search'])
+  assert.deepEqual(codes(good.replace('Disallow: /api\n', '')), ['blocks:/api/addresses'])
   assert.deepEqual(codes(good.replace('Sitemap: https://example.test/sitemap.xml', 'Sitemap: /sitemap.xml')), ['sitemap-line'])
   assert.deepEqual(codes(good + 'Disallow: /l/\n'), ['allows:/l/seedr001'])
-  assert.deepEqual(codes(good.replace('Allow: /', 'Disallow: /')), ['allow-root', 'allows:/l/seedr001', 'allows:/ca/citrus-heights', 'allows:/ca/citrus-heights/rentals', 'allows:/post', 'allows:/sitemap.xml', 'allows:/sitemaps/static.xml'])
+  assert.deepEqual(codes(good.replace('Allow: /', 'Disallow: /')), ['allow-root', 'allows:/l/seedr001', 'allows:/ca/citrus-heights', 'allows:/ca/citrus-heights/rentals', 'allows:/post', 'allows:/data-sources', 'allows:/sitemap.xml', 'allows:/sitemaps/static.xml'])
 })
