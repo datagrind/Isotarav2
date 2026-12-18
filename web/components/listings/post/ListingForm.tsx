@@ -3,6 +3,7 @@
 // without JavaScript; with it, the price label follows Rent / Sale and focus moves to the first
 // field with an error. Values come back after a failed submit.
 import { useActionState, useEffect, useRef, useState } from 'react'
+import { AddressSuggest } from '@/components/listings/browse/AddressSuggest'
 import { createListing, updateListing } from '@/lib/listings/actions/listings'
 import { LIMITS } from '@/lib/listings/config'
 import type { FormState, ListingKind } from '@/lib/listings/types'
@@ -58,7 +59,7 @@ type Props =
       mode: 'create'
       initial?: ListingFormValues
       /** The place of an address the form was prefilled from ("List this home"); the server checks it. */
-      place?: { state: string; citySlug: string }
+      place?: { state: string; citySlug: string; city: string }
     }
   | {
       mode: 'edit'
@@ -79,6 +80,59 @@ export function ListingForm(props: Props) {
   const submittedKind = state.values?.kind
   const [kind, setKind] = useState<ListingKind>(submittedKind === 'sale' || submittedKind === 'rent' ? submittedKind : base.kind)
   const form = useRef<HTMLFormElement>(null)
+
+  // The city of the address: the ZIP code decides it. `hint` is what the form sends as `state`
+  // and `city_slug`; `cities` holds the choices when the ZIP has several. Without JavaScript the
+  // starting hint is sent as it is and the server chooses the city.
+  const place = edit ? undefined : props.place
+  const startZip = base.zip
+  const [zip, setZip] = useState(value('zip').trim())
+  const [hint, setHint] = useState({ state: place?.state ?? '', citySlug: place?.citySlug ?? '' })
+  const [cities, setCities] = useState<{ slug: string; name: string }[]>([])
+
+  useEffect(() => {
+    if (edit) return
+    if (!/^[0-9]{5}$/.test(zip)) {
+      setCities([])
+      setHint({ state: place?.state ?? '', citySlug: place?.citySlug ?? '' })
+      return
+    }
+    // No ZIP code is below 00501, so there is nothing to ask for 00000: the answer would only be a 404.
+    if (zip < '00501') {
+      setCities([])
+      setHint({ state: '', citySlug: '' })
+      return
+    }
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const response = await fetch(`/api/addresses/zip?zip=${zip}`, { signal: controller.signal })
+        if (response.status === 404) {
+          setCities([])
+          setHint({ state: '', citySlug: '' })
+          return
+        }
+        if (!response.ok) return setCities([])
+        const answer = (await response.json()) as { state?: string; cities?: { slug: string; name: string }[] }
+        if (controller.signal.aborted || typeof answer.state !== 'string' || !Array.isArray(answer.cities) || answer.cities.length === 0) return
+        const choices = answer.cities.filter((city) => typeof city?.slug === 'string' && typeof city?.name === 'string')
+        // The address file can name a city that the ZIP reference does not list: keep the prefilled one.
+        const prefilled = place && zip === startZip && place.state === answer.state ? place : undefined
+        if (prefilled && !choices.some((city) => city.slug === prefilled.citySlug)) {
+          choices.unshift({ slug: prefilled.citySlug, name: prefilled.city })
+        }
+        if (choices.length === 0) return
+        const chosen = prefilled && choices.some((city) => city.slug === prefilled.citySlug) ? prefilled.citySlug : choices[0].slug
+        setHint({ state: answer.state, citySlug: chosen })
+        setCities(choices.length > 1 ? choices : [])
+      } catch {
+        // A changed ZIP cancelled this, or the network failed: the form keeps what it had.
+        if (!controller.signal.aborted) setCities([])
+      }
+    })()
+    return () => controller.abort()
+    // The place and the first ZIP never change while the form is open.
+  }, [zip, edit])
 
   // After a failed submit, put focus on the first field with an error.
   useEffect(() => {
@@ -115,8 +169,47 @@ export function ListingForm(props: Props) {
         ) : (
           <>
             <div className="field">
-              <label htmlFor="lf-address_line">Street address</label>
+              <label htmlFor="lf-zip">ZIP code</label>
               <input
+                id="lf-zip"
+                name="zip"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={5}
+                required
+                defaultValue={value('zip')}
+                onChange={(event) => setZip(event.currentTarget.value.trim())}
+                aria-invalid={bad('zip')}
+                aria-describedby={described('zip', 'lf-zip-hint')}
+              />
+              <span className="muted ls-hint" id="lf-zip-hint">
+                We use the ZIP code to find the city and to suggest addresses.
+              </span>
+              <FieldError id="lf-zip-error" message={errors.zip} />
+            </div>
+            <input type="hidden" name="state" value={hint.state} />
+            {/* The hidden input is what is posted; the select only chooses its value (the post checks read the input). */}
+            <input type="hidden" name="city_slug" value={hint.citySlug} />
+            {cities.length > 1 && (
+              <div className="field">
+                <label htmlFor="lf-city_slug">City</label>
+                <select
+                  id="lf-city_slug"
+                  autoComplete="address-level2"
+                  value={hint.citySlug}
+                  onChange={(event) => setHint({ ...hint, citySlug: event.currentTarget.value })}
+                >
+                  {cities.map((city) => (
+                    <option key={city.slug} value={city.slug}>
+                      {city.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="field">
+              <label htmlFor="lf-address_line">Street address</label>
+              <AddressSuggest
                 id="lf-address_line"
                 name="address_line"
                 autoComplete="address-line1"
@@ -125,48 +218,26 @@ export function ListingForm(props: Props) {
                 defaultValue={value('address_line')}
                 aria-invalid={bad('address_line')}
                 aria-describedby={described('address_line', 'lf-address_line-hint')}
+                placeFrom={{ field: 'zip' }}
               />
               <span className="muted ls-hint" id="lf-address_line-hint">
                 Start with the house number, like 7421 Quillfeather Way.
               </span>
               <FieldError id="lf-address_line-error" message={errors.address_line} />
             </div>
-            <div className="fields">
-              <div className="field">
-                <label htmlFor="lf-unit">Unit (optional)</label>
-                <input
-                  id="lf-unit"
-                  name="unit"
-                  autoComplete="address-line2"
-                  maxLength={LIMITS.unitLabel}
-                  defaultValue={value('unit')}
-                  aria-invalid={bad('unit')}
-                  aria-describedby={described('unit')}
-                />
-                <FieldError id="lf-unit-error" message={errors.unit} />
-              </div>
-              <div className="field">
-                <label htmlFor="lf-zip">ZIP code</label>
-                <input
-                  id="lf-zip"
-                  name="zip"
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  maxLength={5}
-                  required
-                  defaultValue={value('zip')}
-                  aria-invalid={bad('zip')}
-                  aria-describedby={described('zip')}
-                />
-                <FieldError id="lf-zip-error" message={errors.zip} />
-              </div>
+            <div className="field">
+              <label htmlFor="lf-unit">Unit (optional)</label>
+              <input
+                id="lf-unit"
+                name="unit"
+                autoComplete="address-line2"
+                maxLength={LIMITS.unitLabel}
+                defaultValue={value('unit')}
+                aria-invalid={bad('unit')}
+                aria-describedby={described('unit')}
+              />
+              <FieldError id="lf-unit-error" message={errors.unit} />
             </div>
-            {props.place && (
-              <>
-                <input type="hidden" name="state" value={props.place.state} />
-                <input type="hidden" name="city_slug" value={props.place.citySlug} />
-              </>
-            )}
           </>
         )}
       </fieldset>

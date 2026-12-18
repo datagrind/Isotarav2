@@ -32,7 +32,7 @@ export default async function NewListingPage({ searchParams }: { searchParams: P
       <div className="card ls-panel">
         <ListingForm
           mode="create"
-          place={hit ? { state: hit.state, citySlug: hit.citySlug } : undefined}
+          place={hit ? { state: hit.state, citySlug: hit.citySlug, city: hit.city } : undefined}
           initial={{
             address_line: hit?.addressLine ?? '',
             unit: '',

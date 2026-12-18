@@ -2,6 +2,7 @@
 // the fields keep the values that were submitted. Server component.
 import Link from 'next/link'
 import { Search } from 'lucide-react'
+import { AddressSuggest } from '@/components/listings/browse/AddressSuggest'
 import { searchPath } from '@/lib/listings/urls'
 
 export type FilterValues = {
@@ -48,7 +49,7 @@ export function FilterBar({ values, focusAddress = false }: { values: FilterValu
       <div className="ls-filter-grid">
         <label className="field">
           City or ZIP
-          <input name="city" type="text" defaultValue={values.city} placeholder="Citrus Heights" autoComplete="off" maxLength={60} />
+          <input name="city" type="text" defaultValue={values.city} placeholder="San Diego, CA or 92101" autoComplete="off" maxLength={60} />
         </label>
         <label className="field">
           Min price ($)
@@ -78,22 +79,23 @@ export function FilterBar({ values, focusAddress = false }: { values: FilterValu
             ))}
           </select>
         </label>
-        <label className="field ls-filter-address" htmlFor="address">
-          Street address
+        <div className="field ls-filter-address">
+          <label htmlFor="address">Street address</label>
           <span className="pr-search">
             <Search size={17} aria-hidden="true" />
-            <input
+            <AddressSuggest
               id="address"
               name="q"
               type="search"
               defaultValue={values.q}
-              placeholder="7716 Emberglass Lane"
+              placeholder="7501 Sunrise Blvd"
               autoComplete="off"
               maxLength={100}
               autoFocus={focusAddress}
+              placeFrom={{ field: 'city' }}
             />
           </span>
-        </label>
+        </div>
       </div>
       <div className="actions">
         <button type="submit" className="btn primary">
