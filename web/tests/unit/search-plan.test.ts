@@ -209,7 +209,7 @@ test('plan step 2: a q that starts with a digit is a whole address: the place co
   assert.equal(plan.address, '7501 sunrise 95610')
   assert.equal('q' in plan.filters, false)
   assert.deepEqual(plan.filters, { kind: 'rent', state: 'CA', zip: '95610', minPriceCents: 100_000 })
-  assert.equal(calls.findHomes, undefined, 'the text holds the city too, so no stored address line matches it')
+  assert.deepEqual(calls.findHomes, [['7501 sunrise', { state: 'CA' }, 50]], 'the homes are searched by the street part only, in the ZIP')
   assert.deepEqual(plan.addresses, [
     { line: '7501 Sunrise Blvd', cityLine: 'Citrus Heights, CA 95610', path: '/ca/citrus-heights/7501-sunrise-blvd' },
     { line: '7501 Sunrise Ct', cityLine: 'Citrus Heights, CA 95610', path: '/ca/citrus-heights/7501-sunrise-ct' },
@@ -311,4 +311,77 @@ test('plan step 7: kind, prices, beds and baths become filters; a ZIP place filt
   assert.deepEqual(two.filters, { kind: 'rent', state: 'CA', zip: '95610', beds: 2 })
   const studio = await planSearchWith(deps, parsed({ beds: 0 }))
   assert.deepEqual(studio.filters, { kind: 'rent', beds: 0 })
+})
+
+// --- a whole address in `q` that the address files do not know ------------------------------------
+
+const hawaii = async (zip: string) => (zip === '96815' ? { state: 'HI', cities: [{ slug: 'honolulu', name: 'Honolulu' }] } : null)
+
+test('whole address 1: a ZIP of a state without address files gives the place, the street and the homes of that ZIP', async () => {
+  const { deps } = fakes({
+    lookupZip: hawaii,
+    findHomes: async () => [home('k1', { state: 'HI', city_slug: 'honolulu', zip: '96815', address_line: '2301 Kalakaua Ave' }), home('k2', { state: 'HI', zip: '96816' })],
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '2301 Kalakaua Ave 96815' }))
+  assert.deepEqual(plan.place, { state: 'HI', zip: '96815', citySlug: 'honolulu', city: 'Honolulu' })
+  assert.deepEqual(plan.homes.map((row) => row.id), ['k1'])
+  assert.equal(plan.street, '2301 Kalakaua Ave')
+  assert.equal(plan.address, '2301 Kalakaua Ave 96815')
+  assert.equal(plan.addressNote, 'none')
+  assert.equal(plan.filters.q, undefined)
+})
+
+test('whole address 2: a place found by the files also finds the homes with a row in that ZIP', async () => {
+  const { deps, calls } = fakes({
+    searchAddresses: async () => ({ place: { state: 'CA', citySlug: 'citrus-heights', zip: '95610' }, hits: [] as AddressHit[] }),
+    findHomes: async () => [home('u1', { source: 'user' } as Partial<Property>), home('other', { zip: '95841' })],
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '12 Nowhere Road 95610' }))
+  assert.deepEqual(plan.homes.map((row) => row.id), ['u1'])
+  assert.equal(plan.street, '12 Nowhere Road')
+  assert.deepEqual(calls.findHomes?.[0], ['12 Nowhere Road', { state: 'CA' }, 50])
+})
+
+const denver = async (slug: string): Promise<CityRow[]> => (slug === 'denver' ? [{ state: 'CO', city_slug: 'denver', city: 'Denver', listing_count: 1 }] : [])
+
+test('whole address 3: "street, city, state" in a state without files resolves the city after the comma', async () => {
+  const { deps, calls } = fakes({ cityRows: denver, findHomes: async () => [home('d1', { state: 'CO', city_slug: 'denver' })] })
+  const plan = await planSearchWith(deps, parsed({ q: '55 Main St, Denver, CO' }))
+  assert.deepEqual(plan.place, { state: 'CO', city: 'Denver', citySlug: 'denver' })
+  assert.equal(plan.street, '55 Main St')
+  assert.deepEqual(plan.homes.map((row) => row.id), ['d1'])
+  assert.deepEqual(calls.findHomes?.[0], ['55 Main St', { state: 'CO', citySlug: 'denver' }, 10])
+})
+
+test('whole address 4: the same without a comma resolves the city through the runs of words', async () => {
+  const { deps, calls } = fakes({ cityRows: denver })
+  const plan = await planSearchWith(deps, parsed({ q: '55 Main St Denver CO' }))
+  assert.deepEqual(plan.place, { state: 'CO', city: 'Denver', citySlug: 'denver' })
+  assert.equal(plan.street, '55 Main St')
+  assert.deepEqual(calls.findHomes?.[0], ['55 Main St', { state: 'CO', citySlug: 'denver' }, 10])
+})
+
+test('whole address 5: a city that resolves nowhere leaves no place and says the area may not be covered', async () => {
+  const { deps } = fakes({ cityRows: denver })
+  const plan = await planSearchWith(deps, parsed({ q: '55 Main St, Nowhereville, CO' }))
+  assert.equal(plan.place, null)
+  assert.deepEqual(plan.homes, [])
+  assert.equal(plan.unknownPlace, false)
+  assert.equal(plan.addressNote, 'none')
+})
+
+test('whole address 6: the city words of the text are not part of the street', async () => {
+  const { deps } = fakes()
+  const plan = await planSearchWith(deps, parsed({ q: '12 Nowhere Road Citrus Heights 95610' }))
+  assert.equal(plan.place?.zip, '95610')
+  assert.equal(plan.street, '12 Nowhere Road')
+  const files = fakes({ searchAddresses: async () => ({ place: { state: 'CA', citySlug: 'citrus-heights', zip: '95610' }, hits: [] as AddressHit[] }) })
+  assert.equal((await planSearchWith(files.deps, parsed({ q: '12 Nowhere Road Citrus Heights 95610' }))).street, '12 Nowhere Road')
+})
+
+test('whole address 7: text with no place in it is unchanged and asks for a place', async () => {
+  const plan = await planSearchWith(fakes().deps, parsed({ q: '12 Nowhere Road' }))
+  assert.equal(plan.addressNote, 'need-place')
+  assert.equal(plan.place, null)
+  assert.equal(plan.street, '12 Nowhere Road')
 })

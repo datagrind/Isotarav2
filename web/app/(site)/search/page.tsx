@@ -17,7 +17,7 @@ import { PAGE_SIZE } from '@/lib/listings/config'
 import { plural } from '@/lib/listings/format'
 import { comboForSearch } from '@/lib/listings/landing'
 import { searchListings } from '@/lib/listings/queries'
-import { landingPath, postPath, searchPath } from '@/lib/listings/urls'
+import { claimNewPath, landingPath, postPath, searchPath } from '@/lib/listings/urls'
 
 type Props = { searchParams: Promise<RawParams> }
 
@@ -174,6 +174,13 @@ export default async function SearchPage({ searchParams }: Props) {
               <Empty title="No address matches" detail={NOTES[plan.addressNote]} />
             </div>
           )}
+          <p className="ls-lede">
+            Is your home not here?{' '}
+            <Link href={claimNewPath({ zip: plan.place?.zip, address: plan.street })} prefetch={false}>
+              Add its address and claim it
+            </Link>
+            .
+          </p>
         </section>
       )}
     </div>

@@ -15,10 +15,10 @@ import { homeDeps } from '../homes-server.ts'
 import { getPropertyById } from '../queries.ts'
 import { revalidateHome } from '../revalidate.ts'
 import type { FormState, OwnerClaim, Property } from '../types.ts'
-import { accountHomePath, claimAtPath, claimPath, signInPath } from '../urls.ts'
+import { accountHomePath, claimAtPath, claimNewPath, claimPath, signInPath } from '../urls.ts'
 import { isUuid } from '../slug.ts'
 import { getOwnershipVerifier } from '../verification/ownership.ts'
-import { formValues, validateOwnerDetails } from '../validation.ts'
+import { formValues, validateAddress, validateOwnerDetails } from '../validation.ts'
 import { redirect } from 'next/navigation'
 
 function propertyIdOf(form: FormData): string {
@@ -113,6 +113,26 @@ export async function createClaimAt(_prev: FormState, form: FormData): Promise<F
     return home.field === 'zip'
       ? { ok: false, errors: { zip: home.message }, values: { zip } }
       : { ok: false, message: home.message, values: { zip } }
+  }
+  return claimHome(user.id, home.property, home.created)
+}
+
+/** "Claim a home by its address": the address is typed; the server finds or creates the home, then the claim. */
+export async function createClaimTyped(_prev: FormState, form: FormData): Promise<FormState> {
+  const raw = formValues(form)
+  const values = { zip: raw.zip ?? '', address_line: raw.address_line ?? '', unit: raw.unit ?? '' }
+
+  const user = await getUser()
+  if (!user) redirect(signInPath(claimNewPath({ zip: values.zip.trim(), address: values.address_line.trim() })))
+
+  const address = validateAddress(raw)
+  if (!address.ok) return { ok: false, message: 'Fix the highlighted fields and try again.', errors: address.errors, values }
+
+  const home = await findOrCreateHome(homeDeps(user.id), { ...address.value })
+  if (!home.ok) {
+    return home.field
+      ? { ok: false, message: 'Fix the highlighted fields and try again.', errors: { [home.field]: home.message }, values }
+      : { ok: false, message: home.message, values }
   }
   return claimHome(user.id, home.property, home.created)
 }
