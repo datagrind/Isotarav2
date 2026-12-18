@@ -327,7 +327,12 @@ describe('rls 08: discard_home', () => {
   })
 
   test('10. a home whose source is neither user nor overture is kept', async () => {
-    const { user, home } = await freshHome({ source: 'import', source_ref: `rls-${rand(10)}` })
+    const { user, home } = await freshHome({
+      source: 'import',
+      source_ref: `rls-${rand(10)}`,
+      city_slug: 'san-diego',
+      address_slug: `discard-${rand(10)}`,
+    })
     assert.equal((await discard(home.id, user.id)).data, false)
     assert.equal(await exists(home.id), true)
   })
