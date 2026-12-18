@@ -1,7 +1,8 @@
 # Isotara Listings — data model
 
-Status: **Written, applied to local stacks only.** The four migration files are in
-`web/supabase/migrations/`. They have been applied only to throwaway local Supabase stacks in the
+Status: **Written, applied to local stacks only.** The five migration files are in
+`web/supabase/migrations/`. The fifth is Phase 2 (every US address, `ADDRESSES.md`); this
+document describes the schema after all five. They have been applied only to throwaway local Supabase stacks in the
 build container. Nothing has been applied to the live `isotara` project; applying any file there
 needs Ben's authorization for that specific file.
 
@@ -19,7 +20,12 @@ the app. So every rule below is enforced in the database (constraints, triggers,
 grants, RLS), and the app's own validation is a convenience on top. Section 3 lists the triggers
 and helper functions.
 
-### 1.1 `listings.markets` — where the site is live
+### 1.1 `listings.markets` — featured cities
+
+In Phase 1 this table decided where the site was live. Since migration 5 it gates nothing: a home
+and a listing can be anywhere in the US. It remains as a list of featured cities (their landing
+pages are prebuilt and they are offered on the home page), and as the ZIP fallback on a
+deployment that has no address files connected.
 
 | Column | Type | Rules |
 |---|---|---|
@@ -38,42 +44,50 @@ Reference row inserted by the migration: `('95610', 'Citrus Heights', 'citrus-he
 | Column | Type | Rules |
 |---|---|---|
 | `id` | uuid | Primary key |
-| `zip` | text | Not null, references `markets(zip)` |
+| `zip` | text | Not null. `^[0-9]{5}$`. No longer references `markets` |
 | `state` | text | Not null. `^[A-Z]{2}$` |
 | `city` | text | Not null |
 | `city_slug` | text | Not null |
 | `address_line` | text | Not null, 1–200 chars. Example `7421 Quillfeather Way` |
 | `unit` | text | Nullable |
 | `address_slug` | text | Not null. `^[a-z0-9]+(-[a-z0-9]+)*$`. Not `rentals` or `homes-for-sale` |
-| `county` | text | Nullable |
+| `address_key` | text | Generated and stored: `listings.address_key(address_slug)`, the slug with 89 common words shortened (`7501-sunrise-boulevard` and `7501-sunrise-blvd` both give `7501-sunrise-blvd`) |
+| `county` | text | Nullable. The full name (`Sacramento County`) on homes created since migration 5 |
+| `county_fips` | text | Nullable. Five digits |
+| `tract_geoid` | text | Nullable. Eleven digits: the Census tract, which the tract-statistics fact reads |
 | `apn` | text | Nullable. Assessor parcel number |
-| `lat`, `lng` | double precision | Nullable. Empty in Phase 1 |
+| `lat`, `lng` | double precision | Nullable. Filled on homes created from the address files |
 | `property_type` | text | Not null, default `other`. One of `single_family`, `condo`, `townhouse`, `multi_family`, `manufactured`, `land`, `other` |
 | `beds` | numeric(3,1) | Nullable, ≥ 0 |
 | `baths` | numeric(3,1) | Nullable, ≥ 0 |
 | `sqft` | integer | Nullable, > 0 |
 | `lot_sqft` | integer | Nullable, > 0 |
 | `year_built` | integer | Nullable, 1700–2100 |
-| `source` | text | Not null. Adapter id, or `user` for a home created by a posting |
+| `source` | text | Not null. Adapter id of a public-records import; `overture` for a home created from the address files when someone posted, claimed or published at it; `user` for a home whose address the files do not have |
 | `source_ref` | text | Nullable. The source's own id for the parcel |
 | `source_updated_at` | timestamptz | Nullable |
 | `is_sample` | boolean | Not null, default false |
 | `created_by` | uuid | Nullable, references `auth.users(id)` on delete set null |
 | `created_at`, `updated_at` | timestamptz | |
 
-Constraints and indexes: unique `(state, city_slug, address_slug)`; unique `(source, source_ref)`
+Constraints and indexes: unique `(state, city_slug, address_slug)`; unique `(state, city_slug,
+address_key)`, so two spellings of one address cannot become two homes; unique `(source, source_ref)`
 where `source_ref is not null`; index on `(zip)`; index on `(state, city_slug)`; index on
 `lower(address_line) text_pattern_ops` for address prefix search.
 
 There is no owner-of-record column, here or anywhere.
 
-Homes added by a user (`source = 'user'`, created while posting a listing for an address that is
-not in the parcel data): the trigger `properties_normalize_user_insert` requires an active market
-for the ZIP, trims the address, takes `state`, `city`, `city_slug` and `county` from the market,
-computes `address_slug` with `listings.slugify()`, forces `is_sample = false`,
-`source_ref = null` and `created_by = auth.uid()`, and allows one account at most 20 new
-addresses in 24 hours. Such a home is `noindex`, absent from the sitemap view and absent from the
-city directory unless it carries a public listing. Users cannot update or delete any home.
+Homes created by a person's action (`source = 'overture'` or `'user'`). Only the server inserts
+them (`web/lib/listings/homes.ts`, with the service-role key) when a signed-in person posts a
+listing, claims an address or publishes a rental from Isotara; `ADDRESSES.md` section 4.6 says
+how the address is placed. The trigger `properties_normalize_insert` then requires `created_by`
+and a city, trims the address, computes `city_slug` and `address_slug` with `listings.slugify()`,
+forces `is_sample = false` and `source_ref = null`, and allows one account at most 20 new
+addresses in 24 hours, whatever database role inserts. `listings.markets` is not consulted. Rows
+of any other source (imports) pass through the trigger untouched. Such a home is `noindex` and
+absent from the sitemap view until it qualifies under `listings.property_indexable` (1.11), and
+it never appears in the city directory of public records. Users cannot insert, update or delete
+any home.
 
 ### 1.3 `listings.property_sales` — sale history
 
@@ -204,20 +218,31 @@ in Supabase (decision D3).
 
 A user can publish a listing with `source = 'isotara'` only when
 `listings.owns_managed_rental(source_ref, property_id)` is true: the rental with that
-`source_ref` belongs to the caller, and the home is at the rental's address (same ZIP, and the
-home's `address_slug` equals the slug of the rental's `address_line`, with or without its
-`unit_label`). The unique index on `(source, source_ref)` makes a second publish of the same
+`source_ref` belongs to the caller, and the home is at the rental's address: the same state, the
+home's `address_key` equals the key of the rental's `address_line` (with or without its
+`unit_label`), and the same ZIP or the same city. Keys are compared since migration 5 because a
+home created from the address files can carry another spelling of the street, and the file's
+ZIP. The unique index on `(source, source_ref)` makes a second publish of the same
 rental impossible, so the publish action is idempotent.
 
 ### 1.11 Views
 
-Both are `security_invoker`, so the caller's RLS applies.
+All three are `security_invoker`, so the caller's RLS applies.
 
 - `listings.public_listings` — one row per public listing joined to its home, with effective
   `beds`, `baths`, `sqft` (the listing's value, else the home's), `cover_path` and `photo_count`.
   No `posted_by`, `source_ref` or contact data. Browse, search and landing pages read it.
 - `listings.sitemap_properties` — `id`, `state`, `city_slug`, `address_slug`, `is_sample`,
-  `has_listing`, `lastmod`. One row per home, except user-added homes with no public listing.
+  `has_listing`, `lastmod`. One row per home for which `listings.property_indexable(id)` is true.
+- `listings.public_cities` — `state`, `city_slug`, `city` (the most common spelling), `home_count`,
+  `indexable_count`, `sample_indexable_count`, `listing_count`, `lastmod`. One row per city that
+  has at least one home row. City pages, landing pages and their sitemaps read it.
+
+The indexing rule, `listings.property_indexable(property_id)`: true when the home's `source` is
+neither `user` nor `overture` (a public-records import), or it has an active listing that has not
+expired, or it has a verified claim. A pending, rejected or revoked claim does not count. The
+property page's robots tag and both views use this one function. Sample homes are filtered
+separately (`is_sample`, shown to search engines only with `LISTINGS_INDEX_SAMPLE=1`).
 
 ## 2. Storage
 
@@ -240,25 +265,28 @@ are no default privileges on the schema, so a new table is closed until it is gr
 | Table | `anon` | `authenticated` |
 |---|---|---|
 | `markets` | select | select |
-| `properties` | select | select; insert where `source = 'user'` (the trigger overwrites every derived column). No update or delete |
+| `properties` | select | select. No insert (revoked in migration 5; the server inserts with the service role), no update, no delete |
 | `property_sales` | select | select |
 | `import_runs` | none | none |
-| `listings` | select public rows, all columns except `posted_by` and `source_ref` | select public rows and own rows, all columns (see "Known exposure" below); insert where `posted_by = auth.uid()`, the home is in an active market, and either `source = 'user'` or the Isotara rule in 1.10 holds; update own (`kind`, price, beds, baths, sq ft, unit label, title, description, `available_on`, `status`, `expires_at`); delete own |
+| `listings` | select public rows, all columns except `posted_by` and `source_ref` | select public rows and own rows, all columns (see "Known exposure" below); insert where `posted_by = auth.uid()` and either `source = 'user'` or the Isotara rule in 1.10 holds (no market condition since migration 5); update own (`kind`, price, beds, baths, sq ft, unit label, title, description, `available_on`, `status`, `expires_at`); delete own |
 | `listing_contacts` | none | select, insert, update where the listing is own. No delete (it goes with the listing) |
 | `listing_photos` | select where the parent listing is public, or the parent claim's details are `visible` | same, plus own rows; insert and delete where `uploaded_by = auth.uid()`, the parent is own and the path is under the user's folder; update `alt` and `sort` on own |
 | `owner_claims` | none | select own; insert where `user_id = auth.uid()`, `status = 'pending'`, `method = 'postcard'`, `verified_at is null`. No update or delete |
 | `property_owner_details` | select where `visible` | select where `visible` or own claim; insert own (columns `claim_id`, `description`, `beds`, `baths`, `sqft`, `features`); update own on the same content columns. No delete |
 | `managed_rentals` | none | select where `owner_user_id = auth.uid()` |
-| views `public_listings`, `sitemap_properties` | select | select |
+| views `public_listings`, `sitemap_properties`, `public_cities` | select | select |
 
 Helper functions. Policies that must look through another table's RLS use small `security
 definer` functions with an empty `search_path`, with `execute` revoked from `public` and granted
-only to the roles that need them: `property_in_active_market(property_id)`,
-`listing_is_public(listing_id)`, `listing_is_own(listing_id)`, `claim_is_own(claim_id)`,
-`claim_details_visible(claim_id)`, `owns_managed_rental(source_ref, property_id)`. Plain
+only to the roles that need them: `listing_is_public(listing_id)`, `listing_is_own(listing_id)`, `claim_is_own(claim_id)`,
+`claim_details_visible(claim_id)`, `owns_managed_rental(source_ref, property_id)`,
+`property_indexable(property_id)` (callable by `anon`). `property_in_active_market` was dropped
+in migration 5. Plain
 functions: `slugify(text)` (the same slug rule as `lib/listings/slug.ts`; both are tested against the same documented cases:
 accents are folded with NFKD and the combining marks dropped, so "Cañada" gives `canada`; then lower case, and every run of
 characters outside `a-z0-9` becomes one hyphen; letters with no ASCII base, such as "ß" or CJK, are dropped),
+`address_key(text)` (the same rule and the same 89 word pairs as `lib/listings/addresses/key.ts`;
+a database test keeps the two tables equal and runs the 81 shared cases through both),
 `valid_features(text[])`, `set_updated_at()`.
 
 Error codes the app maps to messages: `42501` not allowed (RLS or missing grant), `23505` already
@@ -279,14 +307,19 @@ cannot read either column.
 | 2 | `20261217020000_listings_listings.sql` | `listings` with its triggers and helper functions, `listing_contacts`, `listing_photos` with its cap trigger, their RLS, the two views, the `listing-photos` bucket and its three storage policies |
 | 3 | `20261217030000_listings_claims.sql` | `owner_claims`, `property_owner_details`, their triggers and RLS, the claim side of `listing_photos` (foreign key, policies, the `alt`/`sort` update rule) |
 | 4 | `20261217040000_listings_managed_rentals.sql` | `managed_rentals`, `owns_managed_rental()`, and the insert policy for auto-published listings |
+| 5 | `20261218010000_listings_addresses.sql` | Phase 2. Drops the foreign key from `properties.zip` to `markets`; adds `address_key()` and the columns `address_key`, `county_fips`, `tract_geoid` with the unique key; replaces the insert trigger; revokes insert on `properties` from signed-in users; rebuilds the two listing insert policies without the market condition and drops `property_in_active_market()`; adds `property_indexable()`; rebuilds `sitemap_properties` and adds `public_cities`; replaces `owns_managed_rental()` with the key comparison |
 
-Each file is additive and touches only the `listings` schema, plus one bucket row and three
-policies in `storage` (file 2). None alters or drops anything that exists. They must be applied
-in order. The policies in file 2 are created on `storage.objects`; their names start with
+Files 1 to 4 are additive and touch only the `listings` schema, plus one bucket row and three
+policies in `storage` (file 2). File 5 changes objects that files 1 to 4 created, all inside the
+`listings` schema: it drops one constraint, one trigger with its function, three policies (two
+are created again), one function and one view (created again), and the stored generated column
+makes Postgres rewrite `listings.properties` once. It drops no table and no data. They must be
+applied in order. The policies in file 2 are created on `storage.objects`; their names start with
 `listings_photos_` so they cannot collide with existing ones.
 
-`web/tests/rls/` holds 62 tests that run against a local stack and prove these rules through the
-Data API as `anon`, as two different users and as the service role.
+`web/tests/rls/` holds 82 tests that run against a local stack and prove these rules through the
+Data API as `anon`, as two different users and as the service role. `npm run test:rls` runs the
+test files one at a time, because one test pages through rows by offset.
 
 One live setting is not a migration: adding `listings` to the project's exposed schemas in API
 settings. Locally it is set in `web/supabase/config.jsonc`.

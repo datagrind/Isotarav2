@@ -286,31 +286,34 @@ Suggesting addresses for typed text:
 3. With a ZIP that covers several cities, do this for each city (at most 4) and keep the rows
    with that ZIP.
 
-Measured with the real California files behind a local server that adds the R2 delay:
+Measured with the reader in the repository, over the real California files behind a local
+server that adds the R2 delay (`npm run addresses:bench`, 300 sampled addresses in 50 counties;
+my own run of 18 December 2026, which matches the worker's run within 3 ms):
 
-| Operation | Requests to R2, mean (max) | Bytes read, mean | Time with the R2 delay, median (95th percentile) | Processing only, median |
+| Operation | Requests to R2, mean (max) | Bytes read, mean | Time with the R2 delay, median (95th percentile) | Found |
 |---|---|---|---|---|
-| Find one address, footer already in memory | 1.2 (3) | 96 KB | 259 ms (269 ms) | 8 ms |
-| Find one address, first touch of the county file | 3.3 (6) | 270 KB | 743 ms (828 ms) | 13 ms |
-| Suggest: house number only | 2.1 (3) | 171 KB | 526 ms (540 ms) | 22 ms |
-| Suggest: house number and two letters of the street | 1.2 (2) | 96 KB | 259 ms (267 ms) | 7 ms |
-| Suggest: full street typed | 1.2 (2) | 96 KB | 259 ms (267 ms) | 7 ms |
+| Find one address, footer already in memory | 0.98 (5) | 78 KB | 257 ms (266 ms) | 300 of 300 |
+| Find one address, first touch of the county file | 2.18 (9) | 149 KB | 507 ms (757 ms) | 300 of 300 |
+| Suggest: house number only | 1.25 (5) | 101 KB | 258 ms (268 ms) | 236 of 300 among the first 8 |
+| Suggest: house number and two letters of the street | 1.24 (5) | 100 KB | 258 ms (267 ms) | 298 of 300 |
+| Suggest: full street typed | 1.24 (5) | 100 KB | 258 ms (267 ms) | 300 of 300 |
 
-- 300 exact lookups and 240 suggestion steps over real California addresses, all found: the
-  typed address was among the 8 suggestions in 58 of 60 cases after two letters of the street and
-  in 60 of 60 with the street typed in full. With the house number alone it was among them in 18
-  of 60, as expected: one number matches many streets.
-- The R2 delay is the model from section 1.2. I re-ran a sample of the worker's benchmark myself
-  and got the same figures (261 ms, 768 ms, 7 ms).
-- Every lookup that needed two or three requests was for a city that touches two or three
-  counties: the benchmark read all of a city's county files in parallel (83 of the 300 sampled
-  addresses). With the 10% rule above most of those become one request. A house-number-only
-  suggestion read its row groups one after the other; Code reads them in parallel, so the 526 ms
-  should come down to about the time of one request.
-- A new server process adds about 230 ms once, for loading and warming up the reader.
-- Row-group size was chosen from three candidate settings: 5,000 rows (written as 6,144) gave
-  259 ms, 20,000 rows 321 ms and 100,000 rows 655 ms per warm lookup, for nearly the same total size (157.8, 156.2 and 160.9 MB
-  for California).
+- The mean below one request for a warm lookup comes from a small cache of recently read row
+  groups. The maximum is a city spread over several counties whose main county did not hold the
+  address.
+- The very first lookup of a new server process also reads `current.json` and the state
+  manifest: four requests, about 1.0 s. After that the pointer is re-read every 10 minutes and
+  manifests stay in memory.
+- Processing inside the server, without the network, is 7 to 8 ms per lookup.
+- With the house number alone the address is among the 8 suggestions in 236 of 300 cases, as
+  expected: one number matches many streets. Two letters of the street are enough.
+- The R2 delay is the model from section 1.2 (230 ms per request plus 0.25 ms per KB), not your
+  bucket. Explore's first benchmark, on a prototype, gave 259 ms and 743 ms; the built reader
+  reads the main counties of a city first (the 10% rule above), which cut the first-touch time
+  to 507 ms.
+- Row-group size was chosen in Explore from three candidate settings: 5,000 rows (written as
+  6,144) gave 259 ms, 20,000 rows 321 ms and 100,000 rows 655 ms per warm lookup, for nearly the
+  same total size.
 
 What this means in practice:
 
@@ -318,9 +321,10 @@ What this means in practice:
   like every property page.
 - Autocomplete feels like a normal remote suggestion box: the client waits 150 ms after the last
   keystroke and cancels the previous request.
-- Read operations: about 1.2 per lookup. The free 10 million a month cover
-  roughly 8 million lookups. Beyond that R2 charges $0.36 per million.
-- The suggest endpoint is rate-limited per visitor with the limiter Phase 1 already has.
+- Read operations: about 1.0 per warm lookup and 1.25 per suggestion. The free 10 million a
+  month cover roughly 8 million lookups. Beyond that R2 charges $0.36 per million.
+- The suggest endpoint is rate-limited per visitor (120 requests a minute) with the limiter
+  Phase 1 already has.
 
 Limits: no search by street name without a house number; no search across the whole country
 without a place.
@@ -351,13 +355,28 @@ A row is created only by a signed-in person submitting a form:
 
 Opening a page never creates a row, so a crawler cannot fill the database.
 
+How the server places a typed address (`web/lib/listings/homes.ts`, one function for all three
+actions): the ZIP gives the state and the candidate cities (the ZIP reference's cities, then the
+cities the address files use for that ZIP; a hint from a prefilled form comes first). A home that
+already has a row in one of them, under any spelling, is returned. Otherwise the address is
+looked up in each candidate city's files; a hit gives the row its spelling, city, county, tract
+and coordinates. No hit: the row keeps what was typed and takes the first city of the ZIP
+reference. The home is inserted by the server with the service-role key, with the signed-in
+person in `created_by`; the database still caps new homes at 20 a day per person, and a signed-in
+person cannot insert a home directly.
+
+About 12% of California's addresses (1,043,012, nearly all of Alameda County) come without a ZIP
+code. Their bare page shows none, the claim page asks for it, and a ZIP of another state is
+refused.
+
 ### 4.7 Indexing and sitemaps
 
 `listings.property_indexable(property)` returns true when the home has
 
-- a public listing, or
-- a verified claim (Q2; a pending, rejected or revoked claim does not count), or
-- added data: owner details that are publicly visible, or facts from a public-records import.
+- a public listing (active and not expired), or
+- a verified claim (Q2; a pending, rejected or revoked claim does not count), which is also what
+  makes an owner's added details public, or
+- facts from a public-records import (any `source` other than `user` and `overture`).
 
 The property page's robots tag and the `sitemap_properties` view both call it. Sample homes stay
 `noindex` unless `LISTINGS_INDEX_SAMPLE=1`, as today. A page that stops qualifying (the listing
@@ -539,7 +558,7 @@ coordinate lookup for hand-added homes (E0).
 | Risk | Effect | What the plan does |
 |---|---|---|
 | Real R2 latency differs from the model | Lookups slower or faster than section 4.5 | `npm run addresses:bench` against your bucket; the row-group size is one build setting |
-| A cold server pays for footers again | First lookup per county about 0.75 s | Footers are cached in memory and are small (12 KB for the median county, 379 KB for Los Angeles County) |
+| A cold server pays for footers again | First lookup per county about 0.5 s; the very first lookup of a process about 1.0 s | Footers are cached in memory and are small (12 KB for the median county, 379 KB for Los Angeles County) |
 | FEMA does not answer | No flood zone on that page view | Time limit, cached answers, the slot stays empty |
 | Overture changes its schema | The monthly build fails | The refresh stops before the switch; the site keeps the old release |
 | A source's licence terms | A source has to be dropped or may be added | Custom-terms datasets are out unless listed in `sources-allowed.json`; `src` is kept per row |
