@@ -1,7 +1,6 @@
 // Reads /search query parameters. Pure: never throws, ignores anything unknown or malformed.
 import { LIMITS, PRICE_CENTS_MAX } from '@/lib/listings/config'
-import { slugify } from '@/lib/listings/slug'
-import type { ListingKind, Market, SearchFilters } from '@/lib/listings/types'
+import type { ListingKind } from '@/lib/listings/types'
 
 export type RawParams = Record<string, string | string[] | undefined>
 
@@ -53,62 +52,4 @@ export function parseSearch(raw: RawParams): ParsedSearch {
     q: first(raw.q).replace(/\s+/g, ' ').trim().slice(0, LIMITS.searchText),
     page: /^[1-9][0-9]{0,5}$/.test(pageText) ? Number(pageText) : 1,
   }
-}
-
-/** The active market a piece of text names: a ZIP, a city name or slug, optionally with the state. */
-export function resolveMarket(text: string, markets: Market[]): Market | null {
-  const value = text.trim()
-  if (!value) return null
-  if (/^[0-9]{5}$/.test(value)) return markets.find((market) => market.zip === value) ?? null
-  const slug = slugify(value)
-  if (!slug) return null
-  return (
-    markets.find((market) => {
-      const city = market.city_slug
-      const state = market.state.toLowerCase()
-      return slug === city || slug === `${city}-${state}`
-    }) ?? null
-  )
-}
-
-export type SearchPlan = {
-  filters: SearchFilters
-  /** The market the city text named, if any. */
-  market: Market | null
-  /** True when the city text named something that is not a live market. */
-  unknownCity: boolean
-  /** The address text still to match (empty when `q` turned out to be a city). */
-  address: string
-}
-
-/** Turns the parsed parameters into query filters. A city typed into the address box still counts as a city. */
-export function planSearch(parsed: ParsedSearch, markets: Market[]): SearchPlan {
-  let market = resolveMarket(parsed.city || parsed.zipParam, markets)
-  let address = parsed.q
-  // The home page has one box, "City, ZIP or address", and sends it as `q`.
-  if (!market && !parsed.city && !parsed.zipParam && address) {
-    const named = resolveMarket(address, markets)
-    if (named) {
-      market = named
-      address = ''
-    }
-  }
-  const zipTyped = /^[0-9]{5}$/.test(parsed.city || parsed.zipParam)
-  const unknownCity = !market && Boolean(parsed.city || parsed.zipParam)
-
-  const filters: SearchFilters = { kind: parsed.kind }
-  if (market) {
-    filters.state = market.state
-    filters.citySlug = market.city_slug
-    if (zipTyped) filters.zip = market.zip
-  }
-  if (parsed.min !== undefined) filters.minPriceCents = parsed.min * 100
-  if (parsed.max !== undefined) filters.maxPriceCents = parsed.max * 100
-  if (parsed.beds !== undefined) {
-    if (parsed.beds === 4) filters.minBeds = 4
-    else filters.beds = parsed.beds
-  }
-  if (parsed.baths !== undefined) filters.minBaths = parsed.baths
-  if (address) filters.q = address
-  return { filters, market, unknownCity, address }
 }

@@ -103,12 +103,17 @@ export default {
     await run('city by ZIP', 'kind=rent&city=95610', (row) => row.kind === 'rent' && row.zip === '95610')
     await run('zip parameter', 'kind=sale&zip=95610', (row) => row.kind === 'sale' && row.zip === '95610')
     await run('city typed into the address box (q)', 'kind=rent&q=Citrus+Heights', all('rent'))
-    for (const [label, query] of [['an unknown city', 'kind=rent&city=Nowhereville'], ['an unknown ZIP', 'kind=rent&city=90210'], ['an unknown ZIP in the zip parameter', 'kind=sale&zip=94105']]) {
+    for (const [label, query] of [['an unknown city', 'kind=rent&city=Nowhereville'], ['an unknown ZIP', 'kind=rent&city=00000'], ['an unknown ZIP in the zip parameter', 'kind=sale&zip=00000']]) {
       const page = await ctx.fetchPage(`/search?${query}`)
       t.check(`${label}: status 200`, page.status === 200, `got ${page.status}`)
       const text = visibleText(page.html)
-      t.check(`${label}: says Isotara Listings is live in Citrus Heights, CA`, text.includes('Isotara Listings is live in Citrus Heights, CA for now. No results for that city or ZIP.'), text.slice(0, 200))
+      t.check(`${label}: says we could not find that city or ZIP code`, text.includes('We could not find that city or ZIP code. Enter a city with its state, for example San Diego, CA, or a 5-digit ZIP code.'), text.slice(0, 200))
       t.check(`${label}: shows no listing results`, resultTotal(page.html) === null && section(page.html, 'ls-results') === null)
+    }
+    for (const [label, query] of [['a ZIP outside Citrus Heights (90210)', 'kind=rent&city=90210'], ['a ZIP outside Citrus Heights in the zip parameter (94105)', 'kind=sale&zip=94105']]) {
+      const page = await ctx.fetchPage(`/search?${query}`)
+      const text = visibleText(page.html)
+      t.check(`${label}: is a place now, so no unknown-place note, and no listing matches`, page.status === 200 && !text.includes('We could not find that city or ZIP code') && resultTotal(page.html) === 0, `status ${page.status}, total ${resultTotal(page.html)}`)
     }
 
     console.log('\n  street name (q)')
@@ -124,7 +129,7 @@ export default {
       t.check(`q=Quillfeather: lists the ${homes.length} homes on that street`, JSON.stringify(shown) === JSON.stringify(homes.map(formatStreet).sort()), `page ${JSON.stringify(shown)}`)
       t.check('q=Quillfeather: offers to claim', visibleText(page.html).includes('Own one of these homes?'))
       const none = await ctx.fetchPage('/search?kind=rent&q=Zzzznotastreet')
-      t.check('q=unknown street: says no homes match that address', visibleText(none.html).includes('No homes match that address'))
+      t.check('q=unknown street: says no address matches', visibleText(none.html).includes('No address matches'))
       const prefix = await ctx.fetchPage('/search?kind=rent&q=7716+Emberg')
       t.check('q=7716 Emberg: finds the home by the start of its address', visibleText(section(prefix.html, 'ls-homes') ?? '').includes('7716 Emberglass Lane'))
     }
