@@ -21,7 +21,7 @@
 // dropped first, so a real bucket can never be reached from the suite.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -320,6 +320,17 @@ async function storeEnv() {
 const phaseA = async ({ store = false } = {}) => childEnv({ ...(await loadStackEnv()), ...(store ? await storeEnv() : {}) }, { indexSample: false, autoVerify: false })
 const phaseB = async ({ store = false } = {}) => childEnv({ ...(await loadStackEnv()), ...(store ? await storeEnv() : {}) }, { indexSample: true, autoVerify: true })
 
+/**
+ * `next build` on a clean data cache. Next.js keeps the answers of the pages' database reads in
+ * .next/cache/fetch-cache for an hour and reuses them in the next build; this run has just reset
+ * the database, so answers kept from an earlier run would be about rows that no longer exist.
+ * The compiler cache beside it is kept, so the build stays fast.
+ */
+async function buildApp(env) {
+  rmSync(path.join(WEB, '.next/cache/fetch-cache'), { recursive: true, force: true })
+  await must('npm', ['run', 'build'], { env })
+}
+
 async function runE2e(env, phase) {
   const result = await run(process.execPath, ['tests/e2e/run.mjs', '--phase', phase], { env })
   if (result.code !== 0) {
@@ -374,7 +385,7 @@ const steps = {
     await must(process.execPath, ['scripts/seed-dev.ts'], { env })
   },
   async build() {
-    await must('npm', ['run', 'build'], { env: await phaseA({ store: true }) })
+    await buildApp(await phaseA({ store: true }))
   },
   async app() {
     await startApp(await phaseA({ store: true }), 'app-a')
@@ -394,7 +405,7 @@ const steps = {
     await stopApp()
     const env = await phaseB({ store: true })
     log('-- phase B: LISTINGS_INDEX_SAMPLE=1 and LISTINGS_DEV_AUTO_VERIFY=1; rebuilding')
-    await must('npm', ['run', 'build'], { env })
+    await buildApp(env)
     try {
       await startApp(env, 'app-b')
       await runE2e(env, 'B')

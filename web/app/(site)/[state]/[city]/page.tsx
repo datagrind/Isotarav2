@@ -222,7 +222,11 @@ export default async function CityPage({ params, searchParams }: Props) {
       ) : (
         <section className="ls-section" aria-labelledby="ls-find">
           <h2 id="ls-find">Find a home by its address</h2>
-          <p className="ls-lede">Every address in {found.city} has a page. Enter a street address to open it.</p>
+          <p className="ls-lede">
+            {found.addressCount !== null
+              ? `Every address in ${found.city} has a page. Enter a street address to open it.`
+              : `Enter a street address in ${found.city} to find its page.`}
+          </p>
           <search>
             <form className="card ls-find-address" action="/search" method="get" aria-labelledby="ls-find">
               <input type="hidden" name="city" value={label} />
