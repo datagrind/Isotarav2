@@ -3,6 +3,7 @@
 // database passed in, so the unit tests can run them with fakes. `search-plan.ts` binds the real
 // ones. No Next.js import: Node loads this file directly, so imports are relative with `.ts`.
 import { AddressStoreError, type AddressHit } from '../../../lib/listings/addresses/index.ts'
+import { addressKey } from '../../../lib/listings/addresses/key.ts'
 import { STATE_CODES, parseSearch, type SearchText } from '../../../lib/listings/addresses/text.ts'
 import { slugify } from '../../../lib/listings/slug.ts'
 import type { Market, Property, SearchFilters } from '../../../lib/listings/types.ts'
@@ -52,6 +53,8 @@ const HOME_LIMIT = 10
 const ADDRESS_LIMIT = 10
 /** A ZIP place searches the whole state for typed text, then keeps the ZIP's homes: look at more rows first. */
 const ZIP_SCAN_LIMIT = 50
+/** A ZIP can span several cities: look for the typed key in at most this many of them. */
+const ZIP_CITY_LIMIT = 12
 
 function stateOf(word: string): string | null {
   const code = word.toUpperCase()
@@ -197,6 +200,32 @@ async function placeOfText(deps: PlanDeps, text: SearchText): Promise<{ place: S
   return null
 }
 
+/**
+ * The rows to look for by the key of what was typed ("6603 kapiolani boulevard" finds the row stored as
+ * "6603 Kapiolani Blvd"), in the city of the place, or in each city of its ZIP. Same rule as
+ * `findOrCreateHome` uses when someone posts or claims. Empty when the text has no house number, makes
+ * no slug, or no city is known.
+ */
+async function typedKeys(deps: PlanDeps, place: SearchPlace, typed: string): Promise<{ state: string; citySlug: string; key: string }[]> {
+  if (!/^[0-9]/.test(typed)) return []
+  let key = ''
+  try {
+    key = addressKey(slugify(typed))
+  } catch {
+    return []
+  }
+  if (!key) return []
+  if (place.citySlug && !place.zip) return [{ state: place.state, citySlug: place.citySlug, key }]
+  if (!place.zip) return []
+  let info: Awaited<ReturnType<PlanDeps['lookupZip']>> = null
+  try {
+    info = await deps.lookupZip(place.zip)
+  } catch (error) {
+    if (!(error instanceof AddressStoreError)) throw error
+  }
+  return (info?.cities ?? []).slice(0, ZIP_CITY_LIMIT).map((city) => ({ state: place.state, citySlug: city.slug, key }))
+}
+
 export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Promise<SearchPlan> {
   const placeText = parsed.city || parsed.zipParam
   let place = placeText ? await resolvePlaceWith(deps, placeText) : null
@@ -288,7 +317,16 @@ export async function planSearchWith(deps: PlanDeps, parsed: ParsedSearch): Prom
       textHomes = await deps.findHomes(address, scope, HOME_LIMIT)
     }
   }
-  const keyHomes = hits.length > 0 ? await deps.homesAt(hits.map((hit) => ({ state: hit.state, citySlug: hit.citySlug, key: hit.key }))) : []
+  // Homes with a row are also found by the key of what was typed, so a spelling that differs from the
+  // stored one still finds the home (and a state with no address files has no hits to give the key).
+  const wanted = hits.map((hit) => ({ state: hit.state, citySlug: hit.citySlug, key: hit.key }))
+  const typed = wholeAddress ? street : address
+  if (place && typed) {
+    for (const candidate of await typedKeys(deps, place, typed)) {
+      if (!wanted.some((item) => item.state === candidate.state && item.citySlug === candidate.citySlug && item.key === candidate.key)) wanted.push(candidate)
+    }
+  }
+  const keyHomes = wanted.length > 0 ? await deps.homesAt(wanted) : []
   const seen = new Set<string>()
   const homes: Property[] = []
   for (const home of [...textHomes, ...keyHomes]) {

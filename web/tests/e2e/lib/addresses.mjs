@@ -118,9 +118,14 @@ export function otherSpelling(hit) {
 /** Every path listed in any sitemap file (the index and every file it lists are read). */
 export async function sitemapPaths(ctx) {
   const index = await ctx.fetchPage('/sitemap.xml')
+  if (index.status !== 200) throw new Error(`sitemapPaths: /sitemap.xml answered ${index.status}, not 200`)
+  const children = locValues(index.html)
+  if (children.length === 0) throw new Error('sitemapPaths: /sitemap.xml lists no sitemap file')
   const paths = new Set()
-  for (const child of locValues(index.html)) {
-    const page = await ctx.fetchPage(new URL(child).pathname)
+  for (const child of children) {
+    const childPath = new URL(child).pathname
+    const page = await ctx.fetchPage(childPath)
+    if (page.status !== 200) throw new Error(`sitemapPaths: ${childPath} answered ${page.status}, not 200`)
     for (const loc of locValues(page.html)) paths.add(new URL(loc).pathname)
   }
   return paths

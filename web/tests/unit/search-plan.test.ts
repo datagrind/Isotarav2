@@ -256,7 +256,11 @@ test('plan step 4: homes with a row come from the text match and from the hits, 
   const plan = await planSearchWith(deps, parsed({ city: 'San Diego, CA', q: '7501 sunr' }))
   assert.deepEqual(plan.homes.map((row) => row.id), ['a', 'b'])
   assert.deepEqual(calls.findHomes?.[0], ['7501 sunr', { state: 'CA', citySlug: 'san-diego' }, 10])
-  assert.deepEqual(calls.homesAt?.[0], [[{ state: 'CA', citySlug: 'citrus-heights', key: '7501-sunrise-boulevard' }]])
+  // the hit's key, then the key of the typed text in the place's city
+  assert.deepEqual(calls.homesAt?.[0], [[
+    { state: 'CA', citySlug: 'citrus-heights', key: '7501-sunrise-boulevard' },
+    { state: 'CA', citySlug: 'san-diego', key: '7501-sunr' },
+  ]])
 })
 
 test('plan step 4: a ZIP place reads the state for typed text and keeps the homes of that ZIP', async () => {
@@ -384,4 +388,95 @@ test('whole address 7: text with no place in it is unchanged and asks for a plac
   assert.equal(plan.addressNote, 'need-place')
   assert.equal(plan.place, null)
   assert.equal(plan.street, '12 Nowhere Road')
+})
+
+// --- a whole address finds a row stored under another spelling (the key of what was typed) ---------
+
+/** A database with these rows: `homesAt` answers the rows whose key is asked for, as the real one does. */
+const rowsAt = (rows: Property[]) => async (keys: { state: string; citySlug: string; key: string }[]): Promise<Property[]> =>
+  rows.filter((row) => keys.some((k) => k.state === row.state && k.citySlug === row.city_slug && k.key === row.address_key))
+
+const sunriseRow = home('r1', { address_line: '7501 Sunrise Boulevard', address_key: '7501-sunrise-blvd' })
+const sunriseHit = hit({ key: '7501-sunrise-blvd' })
+const citrusPlace = { state: 'CA', citySlug: 'citrus-heights', zip: '95610' }
+
+test('whole address 8: ZIP form, a file hit and a row at another spelling: the home once, the file address not again', async () => {
+  const { deps, calls } = fakes({
+    searchAddresses: async () => ({ place: citrusPlace, hits: [sunriseHit] }),
+    homesAt: rowsAt([sunriseRow]),
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '7501 sunrise boulevard 95610' }))
+  assert.deepEqual(plan.homes.map((row) => row.id), ['r1'])
+  assert.deepEqual(plan.addresses, [])
+  assert.equal(calls.homesAt?.length, 1, 'one database call')
+  assert.deepEqual(calls.homesAt?.[0], [[
+    { state: 'CA', citySlug: 'citrus-heights', key: '7501-sunrise-blvd' },
+    { state: 'CA', citySlug: 'orangevale', key: '7501-sunrise-blvd' },
+  ]])
+})
+
+test('whole address 9: "street, city, state" form, a file hit and a row at another spelling: the home once, the file address not again', async () => {
+  const { deps, calls } = fakes({
+    searchAddresses: async () => ({ place: { state: 'CA', citySlug: 'citrus-heights' }, hits: [sunriseHit] }),
+    homesAt: rowsAt([sunriseRow]),
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '7501 sunrise boulevard, citrus heights, ca' }))
+  assert.deepEqual(plan.homes.map((row) => row.id), ['r1'])
+  assert.deepEqual(plan.addresses, [])
+  assert.equal(calls.homesAt?.length, 1)
+  assert.deepEqual(calls.homesAt?.[0], [[{ state: 'CA', citySlug: 'citrus-heights', key: '7501-sunrise-blvd' }]])
+})
+
+const honoluluRow = home('h1', { state: 'HI', city_slug: 'honolulu', zip: '96815', address_line: '6603 Kapiolani Blvd', address_key: '6603-kapiolani-blvd' })
+const twoCityHawaii = async (zip: string) =>
+  zip === '96815' ? { state: 'HI', cities: [{ slug: 'honolulu', name: 'Honolulu' }, { slug: 'waikiki', name: 'Waikiki' }] } : null
+
+test('whole address 10: no address files, ZIP form: the key of the typed text is asked for in each city of the ZIP and the home is listed', async () => {
+  const { deps, calls } = fakes({ lookupZip: twoCityHawaii, homesAt: rowsAt([honoluluRow]) })
+  const plan = await planSearchWith(deps, parsed({ q: '6603 kapiolani boulevard 96815' }))
+  assert.deepEqual(calls.homesAt, [[[
+    { state: 'HI', citySlug: 'honolulu', key: '6603-kapiolani-blvd' },
+    { state: 'HI', citySlug: 'waikiki', key: '6603-kapiolani-blvd' },
+  ]]])
+  assert.deepEqual(plan.homes.map((row) => row.id), ['h1'])
+  assert.deepEqual(plan.addresses, [])
+})
+
+test('whole address 11: no address files, "street, city, state" form: one candidate, that city, and the home is listed', async () => {
+  const { deps, calls } = fakes({
+    getCityInfo: async (state: string, slug: string) => (state === 'HI' && slug === 'honolulu' ? { name: 'Honolulu' } : null),
+    homesAt: rowsAt([honoluluRow]),
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '6603 kapiolani boulevard, Honolulu, HI' }))
+  assert.deepEqual(calls.homesAt, [[[{ state: 'HI', citySlug: 'honolulu', key: '6603-kapiolani-blvd' }]]])
+  assert.deepEqual(plan.homes.map((row) => row.id), ['h1'])
+})
+
+test('whole address 12: a street with no house number, or a place that is unknown, asks for no typed key', async () => {
+  const noNumber = fakes()
+  await planSearchWith(noNumber.deps, parsed({ city: 'San Diego, CA', q: 'Kapiolani Boulevard' }))
+  assert.equal(noNumber.calls.homesAt, undefined)
+  const unknown = fakes({ cityRows: denver })
+  const plan = await planSearchWith(unknown.deps, parsed({ q: '55 Main St, Nowhereville, CO' }))
+  assert.equal(plan.place, null)
+  assert.equal(unknown.calls.homesAt, undefined)
+  const noPlace = fakes()
+  await planSearchWith(noPlace.deps, parsed({ q: '12 nowhere road' }))
+  assert.equal(noPlace.calls.homesAt, undefined)
+})
+
+test('whole address 13: the address store is down: the note is "unavailable", no file address is listed, and the homes with a row (by text and by typed key) are still listed', async () => {
+  const byKey = home('k', { address_line: '12 Main Street', address_key: '12-main-st', city_slug: 'san-diego' })
+  const { deps, calls } = fakes({
+    searchAddresses: storeDown,
+    findHomes: async () => [home('t', { city_slug: 'san-diego' })],
+    homesAt: rowsAt([byKey]),
+  })
+  const plan = await planSearchWith(deps, parsed({ q: '12 main street, san diego, ca' }))
+  assert.equal(plan.addressNote, 'unavailable')
+  assert.deepEqual(plan.addresses, [])
+  assert.deepEqual(plan.place, { state: 'CA', city: 'San Diego', citySlug: 'san-diego' })
+  assert.deepEqual(plan.homes.map((row) => row.id), ['t', 'k'])
+  assert.deepEqual(calls.homesAt, [[[{ state: 'CA', citySlug: 'san-diego', key: '12-main-st' }]]])
+  assert.equal(plan.filters.q, '12 main street, san diego, ca')
 })
